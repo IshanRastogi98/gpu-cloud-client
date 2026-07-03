@@ -1,0 +1,217 @@
+"use client";
+
+import { useState } from "react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Plus } from "lucide-react";
+import { toast } from "sonner";
+import axios, { AxiosError } from "axios";
+import type { ApiResponse } from "@/types/api";
+import { FileUploader } from "./FileUploader";
+import type { JobType } from "@/types/job";
+
+const MAX_STORAGE_MB = 256;
+
+export function SubmitJobForm({
+  onJobSubmitted,
+}: {
+  onJobSubmitted: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [jobName, setJobName] = useState("");
+  const [jobType, setJobType] = useState<JobType>("blender_render");
+  const [file, setFile] = useState<File | null>(null);
+
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState(0);
+
+  const handleSubmit = async () => {
+    if (!jobName.trim()) return toast.error("Job name is required");
+    if (!file) return toast.error("A file is required");
+    if (file.size > MAX_STORAGE_MB * 1024 * 1024) {
+      return toast.error(`File exceeds maximum size of ${MAX_STORAGE_MB}MB`);
+    }
+
+    setUploading(true);
+    setProgress(10);
+
+    try {
+      // 1. Get Presigned URL
+      const preRes = await axios.post<ApiResponse<{ uploadUrl: string, fileKey: string }>>("/api/upload/presign", {
+        fileName: file.name,
+        fileSize: file.size
+      });
+      
+      if (!preRes.data?.success || !preRes.data?.data)
+        throw new Error(preRes.data?.message || "Failed to get upload URL");
+
+      const { uploadUrl, fileKey } = preRes.data.data;
+
+      setProgress(30);
+
+      // 2. Upload directly to R2
+      const xhr = new XMLHttpRequest();
+      await new Promise<void>((resolve, reject) => {
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable) {
+            const p = (e.loaded / e.total) * 60; // remaining 30-90%
+            setProgress(30 + p);
+          }
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) resolve();
+          else reject(new Error("Upload to R2 failed"));
+        };
+        xhr.onerror = () => reject(new Error("Upload network error"));
+        xhr.open("PUT", uploadUrl);
+        xhr.setRequestHeader(
+          "Content-Type",
+          file.type || "application/octet-stream",
+        );
+        xhr.send(file);
+      });
+
+      setProgress(90);
+
+      // 3. Submit Job
+      const subRes = await axios.post<ApiResponse>("/api/jobs/submit", {
+        jobName,
+        jobType,
+        fileKey,
+        fileName: file.name,
+      });
+      
+      if (!subRes.data?.success)
+        throw new Error(subRes.data?.message || "Failed to submit job");
+
+      setProgress(100);
+      toast.success("Job submitted successfully!");
+
+      // Reset form
+      setJobName("");
+      setFile(null);
+      setJobType("blender_render");
+      setOpen(false);
+      onJobSubmitted();
+    } catch (err: any) {
+      if (axios.isAxiosError(err)) {
+        const axiosError = err as AxiosError<ApiResponse>;
+        toast.error(
+          axiosError.response?.data?.message || "An error occurred during submission"
+        );
+      } else {
+        toast.error(err.message || "An error occurred during submission");
+      }
+    } finally {
+      setUploading(false);
+      setProgress(0);
+    }
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (!uploading) setOpen(o);
+      }}
+    >
+      <DialogTrigger
+        render={
+          <Button className="bg-violet-600 hover:bg-violet-500 text-white gap-2">
+            <Plus className="w-4 h-4" />
+            Submit Job
+          </Button>
+        }
+      />
+      <DialogContent className="bg-[#12121a] border-white/10 text-white sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Submit New Job</DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-4 py-4">
+          <div className="space-y-2">
+            <label className="text-sm font-medium text-white/70">
+              Job Name
+            </label>
+            <Input
+              value={jobName}
+              onChange={(e) => setJobName(e.target.value)}
+              placeholder="e.g., Night City Render"
+              className="bg-white/5 border-white/10 text-white"
+              disabled={uploading}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-medium text-white/70">
+              Job Type
+            </label>
+            <Select
+              value={jobType}
+              onValueChange={(v) => setJobType(v as JobType)}
+              disabled={uploading}
+            >
+              <SelectTrigger className="bg-white/5 border-white/10 text-white">
+                <SelectValue placeholder="Select type" />
+              </SelectTrigger>
+              <SelectContent className="bg-[#1a1a24] border-white/10 text-white">
+                <SelectItem value="blender_render">Blender Render</SelectItem>
+                <SelectItem value="dreambooth_lora">
+                  Dreambooth LoRA Training
+                </SelectItem>
+                <SelectItem value="ffmpeg_transcode">
+                  FFmpeg Transcode
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-2 pt-2">
+            <label className="text-sm font-medium text-white/70">
+              Input File
+            </label>
+            <FileUploader
+              file={file}
+              onFileChange={setFile}
+              disabled={uploading}
+              progress={progress}
+              maxSizeMb={MAX_STORAGE_MB}
+            />
+          </div>
+
+          <div className="pt-4 flex justify-end gap-3">
+            <Button
+              variant="ghost"
+              onClick={() => setOpen(false)}
+              disabled={uploading}
+              className="text-white/70 hover:bg-white/5 hover:text-white"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleSubmit}
+              disabled={uploading || !file || !jobName}
+              className="bg-violet-600 hover:bg-violet-500 text-white"
+            >
+              {uploading ? "Uploading..." : "Submit"}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
