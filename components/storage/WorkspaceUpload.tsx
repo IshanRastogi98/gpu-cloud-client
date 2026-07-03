@@ -1,5 +1,6 @@
 'use client'
 
+import { logger } from "@/lib/logger";
 import { useState } from 'react'
 import {
   Dialog,
@@ -36,9 +37,10 @@ export function WorkspaceUpload({
 
     try {
       // 1. Get Presigned URL
-      const preRes = await axios.post<ApiResponse<{ uploadUrl: string }>>('/api/upload/presign', {
+      const preRes = await axios.post<ApiResponse<{ uploadUrl: string }>>(  '/api/upload/presign', {
         fileName: file.name,
-        fileSize: file.size
+        fileSize: file.size,
+        context: 'workspace' as const,
       })
       if (!preRes.data?.success || !preRes.data?.data) {
         throw new Error(preRes.data?.message || 'Failed to get upload URL')
@@ -77,6 +79,7 @@ export function WorkspaceUpload({
       onUploadComplete()
 
     } catch (err: any) {
+      logger.error({ err: err }, '[WorkspaceUpload]');
       if (axios.isAxiosError(err)) {
         const axiosError = err as AxiosError<ApiResponse>
         toast.error(axiosError.response?.data?.message || 'An error occurred during upload')
@@ -105,7 +108,7 @@ export function WorkspaceUpload({
             onFileChange={setFile} 
             disabled={uploading} 
             progress={progress}
-            maxSizeMb={256}
+            maxSizeMb={5}
           />
 
           <div className="pt-4 flex justify-end gap-3">

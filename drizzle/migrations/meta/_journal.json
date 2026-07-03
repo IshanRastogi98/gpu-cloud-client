@@ -15,6 +15,27 @@
       "when": 1783069062283,
       "tag": "0001_colorful_enchantress",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1783086499699,
+      "tag": "0002_rich_microbe",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1783090744277,
+      "tag": "0003_minor_valkyrie",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1783094311302,
+      "tag": "0004_glorious_xorn",
+      "breakpoints": true
     }
   ]
 }

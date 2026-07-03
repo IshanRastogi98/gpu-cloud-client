@@ -1,5 +1,6 @@
 'use client'
 
+import { logger } from "@/lib/logger";
 import { useState } from 'react'
 import {
   AlertDialog,
@@ -49,6 +50,7 @@ export function ContainerActions({
         toast.error(res.data?.message ?? `Failed to ${action} container`)
       }
     } catch (err) {
+      logger.error({ err: err }, '[ContainerActions]');
       if (axios.isAxiosError(err)) {
         toast.error(err.response?.data?.message || `Failed to ${action} container`)
       } else {

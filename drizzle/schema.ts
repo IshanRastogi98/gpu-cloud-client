@@ -50,6 +50,7 @@ export const jobs = pgTable("jobs", {
   id: serial("id").primaryKey(),
   email: text("email").notNull(),
   jobName: text("job_name"),
+  fileSize: real("file_size"),
   jobType: text("job_type"),
   inputUrl: text("input_url"),
   outputUrl: text("output_url"),
@@ -62,11 +63,14 @@ export const jobs = pgTable("jobs", {
   packagingProgress: integer("packaging_progress").default(0),
   createdAt: timestamp("created_at").defaultNow(),
   completedAt: timestamp("completed_at"),
+  downloadedAt: timestamp("downloaded_at"),
 });
 
 export const storageUsage = pgTable("storage_usage", {
   email: text("email").primaryKey(),
-  usedBytes: real("used_bytes").default(0),
+  uploadsUsedBytes: real("uploads_used_bytes").default(0),
+  resultsUsedBytes: real("results_used_bytes").default(0),
+  generalUsedBytes: real("general_used_bytes").default(0),
 });
 
 export const invoices = pgTable("invoices", {

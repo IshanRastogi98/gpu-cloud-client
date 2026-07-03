@@ -1,3 +1,4 @@
+import { logger } from "@/lib/logger";
 import { useState } from 'react'
 import { Download, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -27,6 +28,7 @@ export function DownloadButton({ jobId }: { jobId: string | number }) {
         toast.error(res.data?.message || 'Download not available yet')
       }
     } catch (err) {
+      logger.error({ err: err }, '[DownloadButton]');
       if (axios.isAxiosError(err)) {
         toast.error(err.response?.data?.message || 'Failed to initialize download')
       } else {

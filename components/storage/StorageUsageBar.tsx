@@ -10,9 +10,9 @@ export function StorageUsageBar({ usedMb, maxMb }: { usedMb: number, maxMb: numb
     <div className="space-y-3">
       <div className="flex justify-between items-center text-sm">
         <span className="text-white/70">
-          <strong className="text-white">{usedMb.toFixed(2)} MB</strong> used
+          <strong className="text-white">{usedMb.toFixed(2)} MB</strong>
         </span>
-        <span className="text-white/50">{maxMb} MB total</span>
+        <span className="text-white/50">{maxMb} MB</span>
       </div>
       
       <Progress 

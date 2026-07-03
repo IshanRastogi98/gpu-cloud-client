@@ -33,6 +33,6 @@ export async function POST(req: Request) {
     });
   } catch (err) {
     logger.error({ err: err }, "[verify]");
-    return Response.json(fail("Internal server error", 500), { status: 500 });
+    return NextResponse.json(fail("Internal server error", 500), { status: 500 });
   }
 }

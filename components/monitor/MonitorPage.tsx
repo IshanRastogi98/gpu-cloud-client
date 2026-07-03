@@ -1,4 +1,5 @@
 "use client";
+import { logger } from "@/lib/logger";
 import axios, { AxiosError } from "axios";
 import type { ApiResponse } from "@/types/api";
 
@@ -27,6 +28,7 @@ export function MonitorPage() {
         setSysInfo(sysRes.data.data);
       }
     } catch (err) {
+      logger.error({ err: err }, '[MonitorPage]');
       // Monitor page polls frequently, so we might just want to silently fail or log to console
       // to avoid spamming toasts every 10 seconds if offline.
       if (axios.isAxiosError(err)) {

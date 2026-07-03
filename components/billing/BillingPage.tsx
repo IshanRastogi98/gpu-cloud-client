@@ -1,4 +1,5 @@
 "use client";
+import { logger } from "@/lib/logger";
 import axios, { AxiosError } from "axios";
 import type { ApiResponse } from "@/types/api";
 import { toast } from "sonner";
@@ -31,6 +32,7 @@ export function BillingPage() {
         toast.error(res.data?.message || "Failed to fetch billing data");
       }
     } catch (err) {
+      logger.error({ err: err }, '[BillingPage]');
       if (axios.isAxiosError(err)) {
         toast.error(
           err.response?.data?.message || "Failed to fetch billing data",

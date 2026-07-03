@@ -48,6 +48,7 @@ const MOCK_JOBS: Job[] = [
     id:          1,
     email:       'demo@gpucloud.dev',
     jobName:     'Sample Render',
+    fileSize:    24 * 1024 * 1024, // 24 MB mock
     jobType:     'Video Rendering',
     status:      'processing',
     progress:    62,
@@ -58,6 +59,7 @@ const MOCK_JOBS: Job[] = [
     completedAt: null
   }
 ]
+
 
 // ---------------------------------------------------------------------------
 // Mock response map — narrowing ensures unknown paths are caught at compile time

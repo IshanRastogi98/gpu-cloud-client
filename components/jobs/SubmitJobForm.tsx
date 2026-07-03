@@ -1,5 +1,6 @@
 "use client";
 
+import { logger } from "@/lib/logger";
 import { useState } from "react";
 import {
   Dialog,
@@ -24,7 +25,10 @@ import type { ApiResponse } from "@/types/api";
 import { FileUploader } from "./FileUploader";
 import type { JobType } from "@/types/job";
 
-const MAX_STORAGE_MB = 256;
+const MAX_STORAGE_MB = parseInt(
+  process.env.NEXT_PUBLIC_MAX_JOB_SIZE || "36",
+  10,
+);
 
 export function SubmitJobForm({
   onJobSubmitted,
@@ -51,11 +55,19 @@ export function SubmitJobForm({
 
     try {
       // 1. Get Presigned URL
-      const preRes = await axios.post<ApiResponse<{ uploadUrl: string, fileKey: string }>>("/api/upload/presign", {
+      logger.info(
+        { fileName: file.name, fileSize: file.size },
+        "[SubmitJobForm.testFile]",
+      );
+      const preRes = await axios.post<
+        ApiResponse<{ uploadUrl: string; fileKey: string }>
+      >("/api/upload/presign", {
         fileName: file.name,
-        fileSize: file.size
+        fileSize: file.size,
+        jobType, // the selected job type (blender_render, etc.)
+        context: "job" as const,
       });
-      
+
       if (!preRes.data?.success || !preRes.data?.data)
         throw new Error(preRes.data?.message || "Failed to get upload URL");
 
@@ -92,9 +104,10 @@ export function SubmitJobForm({
         jobName,
         jobType,
         fileKey,
+        fileSize: file.size,
         fileName: file.name,
       });
-      
+
       if (!subRes.data?.success)
         throw new Error(subRes.data?.message || "Failed to submit job");
 
@@ -108,10 +121,12 @@ export function SubmitJobForm({
       setOpen(false);
       onJobSubmitted();
     } catch (err: any) {
+      logger.error({ err: err }, "[SubmitJobForm]");
       if (axios.isAxiosError(err)) {
         const axiosError = err as AxiosError<ApiResponse>;
         toast.error(
-          axiosError.response?.data?.message || "An error occurred during submission"
+          axiosError.response?.data?.message ||
+            "An error occurred during submission",
         );
       } else {
         toast.error(err.message || "An error occurred during submission");

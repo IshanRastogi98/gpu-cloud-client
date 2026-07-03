@@ -1,5 +1,6 @@
 'use client'
 
+import { logger } from "@/lib/logger";
 import { useState } from 'react'
 import axios, { AxiosError } from 'axios'
 import type { GpuSpec } from '@/types/gpu'
@@ -44,6 +45,7 @@ export function LaunchModal({
         toast.error(res.data?.message ?? 'Launch failed')
       }
     } catch (err) {
+      logger.error({ err: err }, '[LaunchModal]');
       if (axios.isAxiosError(err)) {
         toast.error(err.response?.data?.message || 'An unexpected error occurred')
       } else {

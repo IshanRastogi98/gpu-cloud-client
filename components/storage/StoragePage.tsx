@@ -1,47 +1,40 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { logger } from "@/lib/logger";
+import { useState, useEffect, useMemo } from "react";
 import { HardDrive } from "lucide-react";
 import { StorageUsageBar } from "./StorageUsageBar";
 import { FileTable } from "./FileTable";
 import { WorkspaceUpload } from "./WorkspaceUpload";
-import type { StorageFile } from "@/types/storage";
+import type { BucketStorage, StorageUsage } from "@/types/storage";
 import { toast } from "sonner";
+import axios, { AxiosError } from "axios";
+import type { ApiResponse } from "@/types/api";
 
 export function StoragePage() {
-  const [files, setFiles] = useState<StorageFile[]>([]);
+  const [buckets, setBuckets] = useState<BucketStorage[]>([]);
   const [loading, setLoading] = useState(true);
-  const [usedMb, setUsedMb] = useState(0);
-
-  const MAX_MB = 256;
 
   const fetchStorage = async () => {
-    // In a real implementation, this would fetch from /api/storage/files
-    // We mock it for the UI prototype since R2 list API wasn't required in SP3.
     try {
       setLoading(true);
-      // Simulating network delay
-      await new Promise((r) => setTimeout(r, 500));
+      const res = await axios.get<ApiResponse<StorageUsage>>("/api/storage/files");
 
-      const mockFiles: StorageFile[] = [
-        {
-          name: "dataset.zip",
-          key: "ds.zip",
-          size: 120 * 1024 * 1024,
-          uploadedAt: new Date().toISOString(),
-        },
-        {
-          name: "render_output.mp4",
-          key: "out.mp4",
-          size: 45 * 1024 * 1024,
-          uploadedAt: new Date(Date.now() - 86400000).toISOString(),
-        },
-      ];
-
-      setFiles(mockFiles);
-      setUsedMb(mockFiles.reduce((acc, f) => acc + f.size, 0) / (1024 * 1024));
+      if (res.data?.success && res.data.data) {
+        setBuckets(res.data.data.buckets);
+      } else {
+        toast.error(res.data?.message || "Failed to load storage data");
+      }
     } catch (err) {
-      toast.error("Failed to load storage data");
+      logger.error({ err }, "[StoragePage]");
+      if (axios.isAxiosError(err)) {
+        const axiosError = err as AxiosError<ApiResponse>;
+        toast.error(
+          axiosError.response?.data?.message || "Failed to load storage data",
+        );
+      } else {
+        toast.error("Failed to load storage data");
+      }
     } finally {
       setLoading(false);
     }
@@ -50,6 +43,15 @@ export function StoragePage() {
   useEffect(() => {
     fetchStorage();
   }, []);
+
+  const allFiles = useMemo(() => {
+    return buckets
+      .flatMap(b => b.files)
+      .sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime());
+  }, [buckets]);
+
+  // Find general bucket to see if we can upload
+  const generalBucket = buckets.find(b => b.bucketId === 'general');
 
   return (
     <div className="space-y-8">
@@ -60,24 +62,31 @@ export function StoragePage() {
             Workspace Storage
           </h1>
           <p className="text-white/50 mt-2 text-lg">
-            Manage files used for jobs and rendering.
+            Manage files across all your drives.
           </p>
         </div>
         <WorkspaceUpload
           onUploadComplete={fetchStorage}
-          disabled={usedMb >= MAX_MB}
+          disabled={generalBucket ? generalBucket.usedMb >= generalBucket.limitMb : false}
         />
       </div>
 
-      <div className="bg-white/5 border border-white/10 p-6 rounded-xl backdrop-blur-sm">
-        <h3 className="text-lg font-medium text-white mb-4">Capacity</h3>
-        <StorageUsageBar usedMb={usedMb} maxMb={MAX_MB} />
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {buckets.map(bucket => (
+          <div key={bucket.bucketId} className="bg-white/5 border border-white/10 p-6 rounded-xl backdrop-blur-sm">
+            <h3 className="text-lg font-medium text-white mb-4">{bucket.bucketName} Drive</h3>
+            <StorageUsageBar usedMb={bucket.usedMb} maxMb={bucket.limitMb} />
+          </div>
+        ))}
+        {loading && buckets.length === 0 && [1, 2, 3].map(i => (
+          <div key={i} className="bg-white/5 border border-white/10 p-6 rounded-xl h-[120px] animate-pulse" />
+        ))}
       </div>
 
       <div className="space-y-4">
-        <h3 className="text-xl font-semibold text-white">Your Files</h3>
+        <h3 className="text-xl font-semibold text-white">All Files</h3>
         <FileTable
-          files={files}
+          files={allFiles}
           loading={loading}
           onFileDeleted={fetchStorage}
         />

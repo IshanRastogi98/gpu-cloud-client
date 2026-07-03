@@ -1,3 +1,4 @@
+import { logger } from "@/lib/logger";
 import { useState } from 'react'
 import type { StorageFile } from '@/types/storage'
 import {
@@ -13,6 +14,9 @@ import { formatDistanceToNow } from 'date-fns'
 import { FileIcon, Trash2, Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
+import axios, { AxiosError } from 'axios'
+import type { ApiResponse } from '@/types/api'
+
 
 export function FileTable({
   files,
@@ -26,25 +30,49 @@ export function FileTable({
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
   const handleDelete = async (key: string) => {
-    if (!confirm('Are you sure you want to delete this file? It may break jobs depending on it.')) return
-    
+    if (!confirm('Are you sure you want to delete this file?')) return
+
     setDeletingId(key)
     try {
-      // In a real implementation this would call DELETE /api/storage/files/:id
-      // We mock it for the prototype
-      await new Promise(r => setTimeout(r, 600))
-      toast.success('File deleted successfully')
-      onFileDeleted()
+      const encodedKey = key.split('/').map(encodeURIComponent).join('/')
+      const res = await axios.delete<ApiResponse>(`/api/storage/files/${encodedKey}`)
+      if (res.data?.success) {
+        toast.success('File deleted successfully')
+        onFileDeleted()
+      } else {
+        toast.error(res.data?.message || 'Failed to delete file')
+      }
     } catch (err) {
-      toast.error('Failed to delete file')
+      logger.error({ err }, '[FileTable.handleDelete]')
+      if (axios.isAxiosError(err)) {
+        const axiosError = err as AxiosError<ApiResponse>
+        toast.error(axiosError.response?.data?.message || 'Failed to delete file')
+      } else {
+        toast.error('Failed to delete file')
+      }
     } finally {
       setDeletingId(null)
     }
   }
 
-  const handleDownload = (file: StorageFile) => {
-    // In a real implementation this would call GET /api/storage/files/:id/download to get presigned URL
-    toast.info('Downloading ' + file.name)
+  const handleDownload = async (file: StorageFile) => {
+    try {
+      const encodedKey = file.key.split('/').map(encodeURIComponent).join('/')
+      const res = await axios.get<ApiResponse<{ downloadUrl: string }>>(`/api/storage/files/download/${encodedKey}`)
+      if (res.data?.success && res.data.data?.downloadUrl) {
+        window.open(res.data.data.downloadUrl, '_blank')
+      } else {
+        toast.error(res.data?.message || 'Failed to get download URL')
+      }
+    } catch (err) {
+      logger.error({ err }, '[FileTable.handleDownload]')
+      if (axios.isAxiosError(err)) {
+        const axiosError = err as AxiosError<ApiResponse>
+        toast.error(axiosError.response?.data?.message || 'Download failed')
+      } else {
+        toast.error('Download failed')
+      }
+    }
   }
 
   if (loading && files.length === 0) {
@@ -68,7 +96,9 @@ export function FileTable({
       <Table>
         <TableHeader className="bg-white/5 border-b border-white/10 hover:bg-transparent">
           <TableRow className="border-none hover:bg-transparent">
-            <TableHead className="text-white/50 w-[50%]">File Name</TableHead>
+            <TableHead className="text-white/50 w-[30%]">File Name</TableHead>
+            <TableHead className="text-white/50 w-[15%]">Drive</TableHead>
+            <TableHead className="text-white/50">Job Context</TableHead>
             <TableHead className="text-white/50 text-right">Size</TableHead>
             <TableHead className="text-white/50 text-right">Uploaded</TableHead>
             <TableHead className="text-right text-white/50">Actions</TableHead>
@@ -80,6 +110,21 @@ export function FileTable({
               <TableCell className="font-medium text-white flex items-center gap-3">
                 <FileIcon className="w-4 h-4 text-violet-400 shrink-0" />
                 <span className="truncate">{file.name}</span>
+              </TableCell>
+              <TableCell className="text-white/70">
+                <span className="px-2 py-1 bg-white/5 border border-white/10 rounded-md text-xs uppercase tracking-wider">
+                  {file.key.split('/')[0]}
+                </span>
+              </TableCell>
+              <TableCell className="text-white/70">
+                {file.jobName ? (
+                  <div className="flex flex-col">
+                    <span className="text-white text-sm">{file.jobName}</span>
+                    <span className="text-xs text-white/40">{file.jobType}</span>
+                  </div>
+                ) : (
+                  <span className="text-white/30 italic text-sm">None</span>
+                )}
               </TableCell>
               <TableCell className="text-right text-white/70">
                 {(file.size / 1024 / 1024).toFixed(2)} MB

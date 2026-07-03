@@ -1,4 +1,5 @@
 "use client";
+import { logger } from "@/lib/logger";
 import axios, { AxiosError } from "axios";
 import type { ApiResponse } from "@/types/api";
 import { toast } from "sonner";
@@ -30,6 +31,7 @@ export function InstancesPage() {
         setContainers(contRes.data.data ?? []);
       }
     } catch (err) {
+      logger.error({ err: err }, "[InstancesPage]");
       if (axios.isAxiosError(err)) {
         toast.error(err.response?.data?.message || "Failed to fetch instances");
       } else {

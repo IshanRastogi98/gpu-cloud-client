@@ -1,5 +1,6 @@
 'use client'
 
+import { logger } from "@/lib/logger";
 import { useState } from 'react'
 import { Button }   from '@/components/ui/button'
 import { toast }    from 'sonner'
@@ -33,6 +34,7 @@ export function PayButton({
         toast.error(res.data?.message || 'Payment failed')
       }
     } catch (err) {
+      logger.error({ err: err }, '[PayButton]');
       if (axios.isAxiosError(err)) {
         toast.error(err.response?.data?.message || 'Payment failed')
       } else {

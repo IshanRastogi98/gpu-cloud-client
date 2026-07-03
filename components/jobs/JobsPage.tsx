@@ -1,4 +1,5 @@
 "use client";
+import { logger } from "@/lib/logger";
 import axios, { AxiosError } from "axios";
 import type { ApiResponse } from "@/types/api";
 
@@ -27,6 +28,7 @@ export function JobsPage() {
         toast.error(res.data?.message || "Failed to fetch jobs");
       }
     } catch (err) {
+      logger.error({ err: err }, "[JobsPage]");
       if (axios.isAxiosError(err)) {
         toast.error(err.response?.data?.message || "Failed to fetch jobs");
       } else {
@@ -39,7 +41,7 @@ export function JobsPage() {
 
   useEffect(() => {
     fetchJobs();
-    const int = setInterval(fetchJobs, 3000);
+    const int = setInterval(fetchJobs, 3000); // refreshing every 3000ms
     return () => clearInterval(int);
   }, [session?.user?.email]);
 
