@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import axios, { AxiosError } from "axios";
@@ -7,7 +7,7 @@ import type { ApiResponse } from "@/types/api";
 import { toast } from "sonner";
 import { useCountdown } from "usehooks-ts";
 
-export default function VerifyEmailPage() {
+function VerifyContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const email = searchParams.get("email") ?? "";
@@ -181,5 +181,19 @@ export default function VerifyEmailPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function VerifyEmailPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-[#0a0a0f] px-4">
+          <div className="w-full max-w-md h-96 bg-white/5 border border-white/10 rounded-2xl animate-pulse"></div>
+        </div>
+      }
+    >
+      <VerifyContent />
+    </Suspense>
   );
 }
