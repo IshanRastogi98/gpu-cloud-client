@@ -32,7 +32,7 @@ export async function GET(
       id: r.id,
       email: r.email,
       jobName: r.jobName ?? "",
-      jobType: r.jobType ?? "",
+      jobType: (r.jobType ?? "Video Rendering") as Job["jobType"],
       fileSize: r.fileSize ?? 0,
       status: (r.status ?? "queued") as Job["status"],
       progress: r.progress ?? 0,

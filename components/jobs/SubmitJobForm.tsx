@@ -24,6 +24,7 @@ import axios, { AxiosError } from "axios";
 import type { ApiResponse } from "@/types/api";
 import { FileUploader } from "./FileUploader";
 import type { JobType } from "@/types/job";
+import { extensionMap } from "@/lib/schemas/job.schema";
 
 const MAX_STORAGE_MB = parseInt(
   process.env.NEXT_PUBLIC_MAX_JOB_SIZE || "36",
@@ -37,11 +38,14 @@ export function SubmitJobForm({
 }) {
   const [open, setOpen] = useState(false);
   const [jobName, setJobName] = useState("");
-  const [jobType, setJobType] = useState<JobType>("blender_render");
+  const [jobType, setJobType] = useState<JobType>("Video Rendering");
   const [file, setFile] = useState<File | null>(null);
 
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
+
+  const normalizedType = jobType.toLowerCase().replace(/\s+/g, '-');
+  const allowedExts = extensionMap[normalizedType];
 
   const handleSubmit = async () => {
     if (!jobName.trim()) return toast.error("Job name is required");
@@ -117,7 +121,7 @@ export function SubmitJobForm({
       // Reset form
       setJobName("");
       setFile(null);
-      setJobType("blender_render");
+      setJobType("Video Rendering");
       setOpen(false);
       onJobSubmitted();
     } catch (err: any) {
@@ -184,13 +188,14 @@ export function SubmitJobForm({
                 <SelectValue placeholder="Select type" />
               </SelectTrigger>
               <SelectContent className="bg-[#1a1a24] border-white/10 text-white">
-                <SelectItem value="blender_render">Blender Render</SelectItem>
-                <SelectItem value="dreambooth_lora">
-                  Dreambooth LoRA Training
-                </SelectItem>
-                <SelectItem value="ffmpeg_transcode">
-                  FFmpeg Transcode
-                </SelectItem>
+                <SelectItem value="Video Rendering">Video Rendering</SelectItem>
+                <SelectItem value="Video Upscaling">Video Upscaling</SelectItem>
+                <SelectItem value="Video Encoding">Video Encoding</SelectItem>
+                <SelectItem value="AI Training">AI Training</SelectItem>
+                <SelectItem value="AI Fine-Tuning">AI Fine-Tuning</SelectItem>
+                <SelectItem value="AI Inference">AI Inference</SelectItem>
+                <SelectItem value="Data Processing">Data Processing</SelectItem>
+                <SelectItem value="3D Rendering">3D Rendering</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -205,6 +210,7 @@ export function SubmitJobForm({
               disabled={uploading}
               progress={progress}
               maxSizeMb={MAX_STORAGE_MB}
+              allowedExts={allowedExts}
             />
           </div>
 

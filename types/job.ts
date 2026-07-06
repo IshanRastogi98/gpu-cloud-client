@@ -12,15 +12,8 @@ export type JobType =
   | "AI Training"
   | "AI Fine-Tuning"
   | "AI Inference"
-  | "Stable Diffusion"
-  | "LoRA Training"
-  | "Image Upscaling"
-  | "Blender Render"
-  | "Animation Render"
   | "Data Processing"
-  | "Python Script"
-  | "Jupyter Notebook"
-  | (string & {}); // allow arbitrary strings while keeping autocomplete for known types
+  | "3D Rendering";
 
 export interface JobStages {
   queue: number; // 0-100
