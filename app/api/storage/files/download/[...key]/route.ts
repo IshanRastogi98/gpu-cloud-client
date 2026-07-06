@@ -16,7 +16,7 @@ export async function GET(
 
   const isUploads = fileKey.startsWith(`uploads/${session.user.email}/`);
   const isWorkspace = fileKey.startsWith(`workspace/${session.user.email}/`);
-  const isResults = fileKey.startsWith(`/${session.user.email}/`);
+  const isResults = fileKey.startsWith(`${session.user.email}/`);
 
   if (!isUploads && !isWorkspace && !isResults) {
     return Response.json(fail("Forbidden", 403), { status: 403 });
