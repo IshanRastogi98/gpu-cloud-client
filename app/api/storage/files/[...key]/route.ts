@@ -21,7 +21,7 @@ export async function DELETE(
 
   const isUploads = fileKey.startsWith(`uploads/${session.user.email}/`);
   const isWorkspace = fileKey.startsWith(`workspace/${session.user.email}/`);
-  const isResults = fileKey.startsWith(`results/${session.user.email}/`);
+  const isResults = fileKey.startsWith(`${session.user.email}/`);
 
   if (!isUploads && !isWorkspace && !isResults) {
     return Response.json(fail("Forbidden", 403), { status: 403 });
@@ -46,7 +46,11 @@ export async function DELETE(
     const fileName = key[key.length - 1];
     const folder = key.slice(0, -1).join("/");
     const { UPLOADS_BUCKET, RESULTS_BUCKET } = await import("@/lib/supabase");
-    const bucketName = isUploads ? UPLOADS_BUCKET : (isResults ? RESULTS_BUCKET : GENERAL_BUCKET);
+    const bucketName = isUploads
+      ? UPLOADS_BUCKET
+      : isResults
+        ? RESULTS_BUCKET
+        : GENERAL_BUCKET;
 
     // Get file size before deleting
     const { data: objects } = await supabase.storage
@@ -56,7 +60,10 @@ export async function DELETE(
     const fileObj = objects?.find((o) => o.name === fileName);
     const fileSize = fileObj?.metadata?.size ?? 0;
 
-    await deleteFile(isUploads ? "uploads" : (isResults ? "results" : "general"), fileKey);
+    await deleteFile(
+      isUploads ? "uploads" : isResults ? "results" : "general",
+      fileKey,
+    );
 
     // Decrement quota for the corresponding bucket
     if (fileSize > 0) {
@@ -66,11 +73,17 @@ export async function DELETE(
 
       let updateField;
       if (isUploads) {
-        updateField = { uploadsUsedBytes: sql`GREATEST(0, ${storageUsage.uploadsUsedBytes} - ${fileSize})` };
+        updateField = {
+          uploadsUsedBytes: sql`GREATEST(0, ${storageUsage.uploadsUsedBytes} - ${fileSize})`,
+        };
       } else if (isResults) {
-        updateField = { resultsUsedBytes: sql`GREATEST(0, ${storageUsage.resultsUsedBytes} - ${fileSize})` };
+        updateField = {
+          resultsUsedBytes: sql`GREATEST(0, ${storageUsage.resultsUsedBytes} - ${fileSize})`,
+        };
       } else {
-        updateField = { generalUsedBytes: sql`GREATEST(0, ${storageUsage.generalUsedBytes} - ${fileSize})` };
+        updateField = {
+          generalUsedBytes: sql`GREATEST(0, ${storageUsage.generalUsedBytes} - ${fileSize})`,
+        };
       }
 
       await db

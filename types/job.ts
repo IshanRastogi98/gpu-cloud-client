@@ -8,6 +8,7 @@ export type JobStatus =
 export type JobType =
   | "Video Rendering"
   | "Video Upscaling"
+  | "Video Encoding"
   | "AI Training"
   | "AI Fine-Tuning"
   | "AI Inference"
@@ -41,6 +42,7 @@ export interface Job {
   inputUrl: string;
   outputUrl: string | null;
   createdAt: string;
+  updatedAt: string;
   completedAt: string | null;
   downloadedAt?: string | null;
 }

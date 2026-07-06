@@ -9,6 +9,8 @@ import {
   real,
 } from "drizzle-orm/pg-core";
 
+const tz = { withTimezone: true } as const; // shorthand — every timestamp uses this
+
 export const users = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),
   name: text("name").notNull(),
@@ -17,8 +19,8 @@ export const users = pgTable("users", {
   provider: text("provider").default("credentials"),
   isVerified: boolean("is_verified").default(false),
   verifyCode: text("verify_code"),
-  verifyCodeExpiry: timestamp("verify_code_expiry"),
-  createdAt: timestamp("created_at").defaultNow(),
+  verifyCodeExpiry: timestamp("verify_code_expiry", tz),
+  createdAt: timestamp("created_at", tz).defaultNow(),
 });
 
 export const hostNodes = pgTable("host_nodes", {
@@ -28,7 +30,7 @@ export const hostNodes = pgTable("host_nodes", {
   vramMb: integer("vram_mb"),
   cores: integer("cores"),
   status: text("status").default("online"),
-  lastSeen: timestamp("last_seen").defaultNow(),
+  lastSeen: timestamp("last_seen", tz).defaultNow(),
 });
 
 export const containers = pgTable("containers", {
@@ -37,9 +39,9 @@ export const containers = pgTable("containers", {
   containerName: text("container_name").unique().notNull(),
   gpu: text("gpu"),
   status: text("status").default("running"),
-  createdAt: timestamp("created_at").defaultNow(),
+  createdAt: timestamp("created_at", tz).defaultNow(),
   totalHours: real("total_hours").default(0),
-  lastStarted: timestamp("last_started"),
+  lastStarted: timestamp("last_started", tz),
   hourlyRate: real("hourly_rate"),
   totalBill: real("total_bill").default(0),
   billPaid: integer("bill_paid").default(0),
@@ -61,9 +63,10 @@ export const jobs = pgTable("jobs", {
   gpuProgress: integer("gpu_progress").default(0),
   renderProgress: integer("render_progress").default(0),
   packagingProgress: integer("packaging_progress").default(0),
-  createdAt: timestamp("created_at").defaultNow(),
-  completedAt: timestamp("completed_at"),
-  downloadedAt: timestamp("downloaded_at"),
+  createdAt: timestamp("created_at", tz).defaultNow(),
+  updatedAt: timestamp("updated_at", tz).defaultNow(),
+  completedAt: timestamp("completed_at", tz),
+  downloadedAt: timestamp("downloaded_at", tz),
 });
 
 export const storageUsage = pgTable("storage_usage", {
@@ -82,8 +85,8 @@ export const invoices = pgTable("invoices", {
   hourlyRate: real("hourly_rate"),
   billAmount: real("bill_amount"),
   status: text("status").default("unpaid"),
-  createdAt: timestamp("created_at").defaultNow(),
-  paidAt: timestamp("paid_at"),
+  createdAt: timestamp("created_at", tz).defaultNow(),
+  paidAt: timestamp("paid_at", tz),
 });
 
 export const containerHistory = pgTable("container_history", {
@@ -93,5 +96,5 @@ export const containerHistory = pgTable("container_history", {
   gpu: text("gpu"),
   totalHours: real("total_hours"),
   totalBill: real("total_bill"),
-  deletedAt: timestamp("deleted_at").defaultNow(),
+  deletedAt: timestamp("deleted_at", tz).defaultNow(),
 });

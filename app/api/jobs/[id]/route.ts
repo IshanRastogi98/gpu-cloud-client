@@ -2,7 +2,7 @@ import { logger } from "@/lib/logger";
 import { auth } from "@/app/api/auth/[...nextauth]/route";
 import { db } from "@/lib/db";
 import { jobs, storageUsage } from "@/drizzle/schema";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, sql, ne } from "drizzle-orm";
 import { ok, fail } from "@/types/api";
 import { deleteFile } from "@/lib/supabase";
 
@@ -34,7 +34,14 @@ export async function DELETE(
     // 1. Delete job (ownership-checked)
     const deleted = await db
       .delete(jobs)
-      .where(and(eq(jobs.id, jobId), eq(jobs.email, session.user.email)))
+      .where(
+        and(
+          eq(jobs.id, jobId),
+          eq(jobs.email, session.user.email),
+          ne(jobs.status, "processing"),
+          ne(jobs.status, "starting"),
+        ),
+      )
       .returning();
 
     if (!deleted.length) {

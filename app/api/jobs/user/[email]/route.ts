@@ -47,6 +47,7 @@ export async function GET(
       outputUrl: r.outputUrl ?? null,
       createdAt: r.createdAt?.toISOString() ?? "",
       completedAt: r.completedAt?.toISOString() ?? null,
+      updatedAt: r.updatedAt?.toISOString() ?? "",
       downloadedAt: r.downloadedAt?.toISOString() ?? null,
     }));
 

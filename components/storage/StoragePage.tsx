@@ -18,10 +18,15 @@ export function StoragePage() {
   const fetchStorage = async () => {
     try {
       setLoading(true);
-      const res = await axios.get<ApiResponse<StorageUsage>>("/api/storage/files");
+      const res =
+        await axios.get<ApiResponse<StorageUsage>>("/api/storage/files");
 
       if (res.data?.success && res.data.data) {
         setBuckets(res.data.data.buckets);
+        logger.info(
+          { buckets: res.data.data.buckets },
+          "[StoragePage] buckets loaded",
+        );
       } else {
         toast.error(res.data?.message || "Failed to load storage data");
       }
@@ -46,12 +51,21 @@ export function StoragePage() {
 
   const allFiles = useMemo(() => {
     return buckets
-      .flatMap(b => b.files)
-      .sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime());
+      .flatMap((b) => b.files)
+      .map((file) => {
+        return {
+          ...file,
+        };
+      })
+      .sort(
+        (a, b) =>
+          new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime(),
+      );
   }, [buckets]);
+  logger.info({ files: allFiles }, "[StoragePage] all files loaded");
 
   // Find general bucket to see if we can upload
-  const generalBucket = buckets.find(b => b.bucketId === 'general');
+  const generalBucket = buckets.find((b) => b.bucketId === "general");
 
   return (
     <div className="space-y-8">
@@ -67,20 +81,34 @@ export function StoragePage() {
         </div>
         <WorkspaceUpload
           onUploadComplete={fetchStorage}
-          disabled={generalBucket ? generalBucket.usedMb >= generalBucket.limitMb : false}
+          disabled={
+            generalBucket
+              ? generalBucket.usedMb >= generalBucket.limitMb
+              : false
+          }
         />
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {buckets.map(bucket => (
-          <div key={bucket.bucketId} className="bg-white/5 border border-white/10 p-6 rounded-xl backdrop-blur-sm">
-            <h3 className="text-lg font-medium text-white mb-4">{bucket.bucketName} Drive</h3>
+        {buckets.map((bucket) => (
+          <div
+            key={bucket.bucketId}
+            className="bg-white/5 border border-white/10 p-6 rounded-xl backdrop-blur-sm"
+          >
+            <h3 className="text-lg font-medium text-white mb-4">
+              {bucket.bucketName} Drive
+            </h3>
             <StorageUsageBar usedMb={bucket.usedMb} maxMb={bucket.limitMb} />
           </div>
         ))}
-        {loading && buckets.length === 0 && [1, 2, 3].map(i => (
-          <div key={i} className="bg-white/5 border border-white/10 p-6 rounded-xl h-[120px] animate-pulse" />
-        ))}
+        {loading &&
+          buckets.length === 0 &&
+          [1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className="bg-white/5 border border-white/10 p-6 rounded-xl h-[120px] animate-pulse"
+            />
+          ))}
       </div>
 
       <div className="space-y-4">

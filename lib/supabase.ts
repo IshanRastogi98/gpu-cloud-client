@@ -94,6 +94,20 @@ export function getPublicUrl(key: string): string {
   const { data } = supabase.storage.from(GENERAL_BUCKET).getPublicUrl(key);
   return data.publicUrl;
 }
+export function getFinalUrl(
+  key: string,
+  bucket: "uploads" | "results" | "general",
+): string {
+  const bucketName =
+    bucket === "uploads"
+      ? UPLOADS_BUCKET
+      : bucket === "results"
+        ? RESULTS_BUCKET
+        : GENERAL_BUCKET;
+
+  const url = `${supabaseUrl}/storage/v1/object/${bucket === "general" ? "public" : "sign"}/${bucketName}/${key}`;
+  return url;
+}
 
 // ─── Shared Utilities ─────────────────────────────────────────────────────────
 
@@ -116,11 +130,22 @@ export async function deleteFile(
 }
 
 /**
- * Extract the storage key from a full Supabase public URL.
- * e.g. https://xxx.supabase.co/storage/v1/object/public/gpucloud-uploads/foo/bar.mp4
+ * Extract the storage key from a full Supabase sign/public URL.
+ * e.g. https://xxx.supabase.co/storage/v1/object/sign/gpucloud-uploads/foo/bar.mp4
+ * e.g. https://xxx.supabase.co/storage/v1/object/public/gpucloud-general/foo/bar.mp4
  *   → foo/bar.mp4
  */
-export function extractKeyFromUrl(url: string, bucket: string): string {
-  const prefix = `${supabaseUrl}/storage/v1/object/public/${bucket}/`;
+export function extractKeyFromUrl(
+  url: string,
+  bucket: "uploads" | "results" | "general",
+): string {
+  const bucketName =
+    bucket === "uploads"
+      ? UPLOADS_BUCKET
+      : bucket === "results"
+        ? RESULTS_BUCKET
+        : GENERAL_BUCKET;
+
+  const prefix = `${supabaseUrl}/storage/v1/object/${bucket === "general" ? "public" : "sign"}/${bucketName}/`;
   return url.replace(prefix, "");
 }

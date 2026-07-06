@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { jobs } from "@/drizzle/schema";
 import { SubmitJobSchema } from "@/lib/schemas/job.schema";
 import { ok, fail } from "@/types/api";
-import { getPublicUrl } from "@/lib/supabase";
+import { getFinalUrl, getPublicUrl } from "@/lib/supabase";
 
 export async function POST(req: Request) {
   const session = await auth();
@@ -21,7 +21,7 @@ export async function POST(req: Request) {
     }
 
     const { jobName, jobType, fileKey, fileName, fileSize } = parsed.data;
-    const inputUrl = getPublicUrl(fileKey);
+    const inputUrl = getFinalUrl(fileKey, "uploads");
 
     const rows = await db
       .insert(jobs)

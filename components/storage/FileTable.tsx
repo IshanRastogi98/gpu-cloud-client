@@ -1,6 +1,6 @@
 import { logger } from "@/lib/logger";
-import { useState } from 'react'
-import type { StorageFile } from '@/types/storage'
+import { useState } from "react";
+import type { StorageFile } from "@/types/storage";
 import {
   Table,
   TableBody,
@@ -8,79 +8,90 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table'
-import { Skeleton } from '@/components/ui/skeleton'
-import { formatDistanceToNow } from 'date-fns'
-import { FileIcon, Trash2, Download } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { toast } from 'sonner'
-import axios, { AxiosError } from 'axios'
-import type { ApiResponse } from '@/types/api'
-
+} from "@/components/ui/table";
+import { Skeleton } from "@/components/ui/skeleton";
+import { formatDistanceToNow } from "date-fns";
+import { FileIcon, Trash2, Download } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
+import axios, { AxiosError } from "axios";
+import type { ApiResponse } from "@/types/api";
+import { useSession } from "next-auth/react";
 
 export function FileTable({
   files,
   loading,
-  onFileDeleted
+  onFileDeleted,
 }: {
-  files: StorageFile[]
-  loading: boolean
-  onFileDeleted: () => void
+  files: StorageFile[];
+  loading: boolean;
+  onFileDeleted: () => void;
 }) {
-  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const session = useSession();
+  const email = session.data?.user?.email;
 
   const handleDelete = async (key: string) => {
-    if (!confirm('Are you sure you want to delete this file?')) return
+    if (!confirm("Are you sure you want to delete this file?")) return;
 
-    setDeletingId(key)
+    setDeletingId(key);
     try {
-      const encodedKey = key.split('/').map(encodeURIComponent).join('/')
-      const res = await axios.delete<ApiResponse>(`/api/storage/files/${encodedKey}`)
+      const encodedKey = key.split("/").map(encodeURIComponent).join("/");
+      const res = await axios.delete<ApiResponse>(
+        `/api/storage/files/${encodedKey}`,
+      );
       if (res.data?.success) {
-        toast.success('File deleted successfully')
-        onFileDeleted()
+        toast.success("File deleted successfully");
+        onFileDeleted();
       } else {
-        toast.error(res.data?.message || 'Failed to delete file')
+        toast.error(res.data?.message || "Failed to delete file");
       }
     } catch (err) {
-      logger.error({ err }, '[FileTable.handleDelete]')
+      logger.error({ err }, "[FileTable.handleDelete]");
       if (axios.isAxiosError(err)) {
-        const axiosError = err as AxiosError<ApiResponse>
-        toast.error(axiosError.response?.data?.message || 'Failed to delete file')
+        const axiosError = err as AxiosError<ApiResponse>;
+        toast.error(
+          axiosError.response?.data?.message || "Failed to delete file",
+        );
       } else {
-        toast.error('Failed to delete file')
+        toast.error("Failed to delete file");
       }
     } finally {
-      setDeletingId(null)
+      setDeletingId(null);
     }
-  }
+  };
 
   const handleDownload = async (file: StorageFile) => {
     try {
-      const encodedKey = file.key.split('/').map(encodeURIComponent).join('/')
-      const res = await axios.get<ApiResponse<{ downloadUrl: string }>>(`/api/storage/files/download/${encodedKey}`)
+      const encodedKey = file.key.split("/").map(encodeURIComponent).join("/");
+      const res = await axios.get<ApiResponse<{ downloadUrl: string }>>(
+        `/api/storage/files/download/${encodedKey}`,
+      );
       if (res.data?.success && res.data.data?.downloadUrl) {
-        window.open(res.data.data.downloadUrl, '_blank')
+        window.open(res.data.data.downloadUrl, "_blank");
       } else {
-        toast.error(res.data?.message || 'Failed to get download URL')
+        toast.error(res.data?.message || "Failed to get download URL");
       }
     } catch (err) {
-      logger.error({ err }, '[FileTable.handleDownload]')
+      logger.error({ err }, "[FileTable.handleDownload]");
       if (axios.isAxiosError(err)) {
-        const axiosError = err as AxiosError<ApiResponse>
-        toast.error(axiosError.response?.data?.message || 'Download failed')
+        const axiosError = err as AxiosError<ApiResponse>;
+        toast.error(axiosError.response?.data?.message || "Download failed");
       } else {
-        toast.error('Download failed')
+        toast.error("Download failed");
       }
     }
-  }
+  };
 
   if (loading && files.length === 0) {
     return (
       <div className="space-y-4">
-        {[1, 2, 3].map(i => <Skeleton key={i} className="h-14 w-full rounded-lg bg-white/5" />)}
+        {[1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-14 w-full rounded-lg bg-white/5" />
+        ))}
       </div>
-    )
+    );
   }
 
   if (files.length === 0) {
@@ -88,7 +99,7 @@ export function FileTable({
       <div className="p-8 border border-dashed border-white/10 rounded-xl text-center text-white/40">
         No files uploaded yet.
       </div>
-    )
+    );
   }
 
   return (
@@ -106,21 +117,28 @@ export function FileTable({
         </TableHeader>
         <TableBody>
           {files.map((file) => (
-            <TableRow key={file.key} className="border-b border-white/5 hover:bg-white/5 transition-colors">
+            <TableRow
+              key={file.key}
+              className="border-b border-white/5 hover:bg-white/5 transition-colors"
+            >
               <TableCell className="font-medium text-white flex items-center gap-3">
                 <FileIcon className="w-4 h-4 text-violet-400 shrink-0" />
                 <span className="truncate">{file.name}</span>
               </TableCell>
               <TableCell className="text-white/70">
                 <span className="px-2 py-1 bg-white/5 border border-white/10 rounded-md text-xs uppercase tracking-wider">
-                  {file.key.split('/')[0]}
+                  {file.key.split("/")[0] === email
+                    ? "results"
+                    : file.key.split("/")[0]}
                 </span>
               </TableCell>
               <TableCell className="text-white/70">
                 {file.jobName ? (
                   <div className="flex flex-col">
                     <span className="text-white text-sm">{file.jobName}</span>
-                    <span className="text-xs text-white/40">{file.jobType}</span>
+                    <span className="text-xs text-white/40">
+                      {file.jobType}
+                    </span>
                   </div>
                 ) : (
                   <span className="text-white/30 italic text-sm">None</span>
@@ -130,21 +148,23 @@ export function FileTable({
                 {(file.size / 1024 / 1024).toFixed(2)} MB
               </TableCell>
               <TableCell className="text-right text-white/50">
-                {formatDistanceToNow(new Date(file.uploadedAt), { addSuffix: true })}
+                {formatDistanceToNow(new Date(file.uploadedAt), {
+                  addSuffix: true,
+                })}
               </TableCell>
               <TableCell className="text-right">
                 <div className="flex items-center justify-end gap-2">
-                  <Button 
-                    variant="ghost" 
-                    size="icon" 
+                  <Button
+                    variant="ghost"
+                    size="icon"
                     className="text-white/40 hover:text-green-400 hover:bg-white/5 h-8 w-8"
                     onClick={() => handleDownload(file)}
                   >
                     <Download className="w-4 h-4" />
                   </Button>
-                  <Button 
-                    variant="ghost" 
-                    size="icon" 
+                  <Button
+                    variant="ghost"
+                    size="icon"
                     className="text-white/40 hover:text-red-400 hover:bg-white/5 h-8 w-8"
                     onClick={() => handleDelete(file.key)}
                     disabled={deletingId === file.key}
@@ -158,5 +178,5 @@ export function FileTable({
         </TableBody>
       </Table>
     </div>
-  )
+  );
 }

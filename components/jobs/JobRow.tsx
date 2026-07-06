@@ -3,7 +3,13 @@ import { useState } from "react";
 import type { Job } from "@/types/job";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { FileCode, ChevronDown, ChevronUp, Trash2 } from "lucide-react";
+import {
+  FileCode,
+  ChevronDown,
+  ChevronUp,
+  Trash2,
+  RotateCw,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import axios, { AxiosError } from "axios";
@@ -21,7 +27,32 @@ export function JobRow({
 }) {
   const [expanded, setExpanded] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [retrying, setRetrying] = useState(false);
 
+  const handleRetry = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!confirm("Are you sure you want to retry this job?")) return;
+
+    setRetrying(true);
+    try {
+      const res = await axios.post<ApiResponse>(`/api/jobs/${job.id}/retry`);
+      if (res.data?.success) {
+        toast.success("Job retried successfully");
+        onActionComplete();
+      } else {
+        toast.error(res.data?.message || "Failed to retry job");
+      }
+    } catch (err) {
+      logger.error({ err: err }, "[JobRow]");
+      if (axios.isAxiosError(err)) {
+        toast.error(err.response?.data?.message || "Failed to retry job");
+      } else {
+        toast.error("Failed to retry job");
+      }
+    } finally {
+      setRetrying(false);
+    }
+  };
   const handleDelete = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!confirm("Are you sure you want to delete this job?")) return;
@@ -105,10 +136,21 @@ export function JobRow({
               size="icon"
               className="text-white/40 hover:text-red-400 hover:bg-white/5"
               onClick={handleDelete}
-              disabled={deleting}
+              disabled={deleting || retrying}
             >
               <Trash2 className="w-4 h-4" />
             </Button>
+            {job.status === "failed" && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="text-white/40 hover:text-green-400 hover:bg-white/5"
+                onClick={handleRetry}
+                disabled={retrying || deleting}
+              >
+                <RotateCw className="w-4 h-4" />
+              </Button>
+            )}
 
             <button
               onClick={(e) => {
