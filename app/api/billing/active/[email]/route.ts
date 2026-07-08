@@ -23,14 +23,19 @@ export async function GET(
       and(eq(containers.email, decodeURIComponent(email)), eq(containers.status, 'running'))
     )
 
-    const data: ActiveBilling[] = rows.map(r => ({
-      container: r.containerName,
-      gpu:       r.gpu        ?? '',
-      hours:     r.totalHours ?? 0,
-      rate:      r.hourlyRate ?? 0,
-      bill:      r.totalBill  ?? 0,
-      status:    r.status     ?? 'running'
-    }))
+    const data: ActiveBilling[] = rows.map(r => {
+      const start = r.startedAt ? r.startedAt.getTime() : Date.now();
+      const end = r.stoppedAt ? r.stoppedAt.getTime() : Date.now();
+      const hoursUsed = Math.max(0, (end - start) / 3600000);
+      return {
+        container: r.containerId ? `gpu-node-${r.containerId.substring(0, 8)}` : `Instance #${r.id}`,
+        gpu:       'NVIDIA RTX 4090',
+        hours:     hoursUsed,
+        rate:      0.5,
+        bill:      hoursUsed * 0.5,
+        status:    r.status     ?? 'running'
+      }
+    })
 
     return Response.json(ok(data, 'Active billing fetched'), { status: 200 })
   } catch (err) {

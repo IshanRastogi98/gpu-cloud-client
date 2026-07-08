@@ -20,11 +20,11 @@ import type { ApiResponse } from '@/types/api'
 import type { ContainerStatus } from '@/types/container'
 
 export function ContainerActions({
-  containerName,
+  containerId,
   status,
   onComplete
 }: {
-  containerName: string
+  containerId: string | null
   status: ContainerStatus
   onComplete: () => void
 }) {
@@ -36,11 +36,13 @@ export function ContainerActions({
     setLoading(true)
     
     try {
+      if (!containerId) throw new Error("No container ID available");
+      
       let res;
       if (action === 'start') {
-        res = await axios.post<ApiResponse>(`/api/containers/${containerName}/${action}`)
+        res = await axios.post<ApiResponse>(`/api/containers/${containerId}/${action}`)
       } else {
-        res = await axios.delete<ApiResponse>(`/api/containers/${containerName}/${action}`)
+        res = await axios.post<ApiResponse>(`/api/containers/${containerId}/stop`) // We only use /stop now, not delete directly in UI
       }
       
       if (res.data?.success) {
@@ -108,7 +110,7 @@ export function ContainerActions({
             </AlertDialogTitle>
             <AlertDialogDescription className="text-white/60">
               {confirmAction === 'stop' 
-                ? 'Stopping the instance will halt billing, but your data will be preserved.' 
+                ? 'Stopping the instance will permanently destroy all un-downloaded data and finalize your bill. This cannot be undone.' 
                 : 'Deleting the instance will permanently destroy all data and finalize your bill. This cannot be undone.'}
             </AlertDialogDescription>
           </AlertDialogHeader>

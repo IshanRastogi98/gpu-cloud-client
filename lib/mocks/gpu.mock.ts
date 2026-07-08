@@ -33,13 +33,15 @@ const MOCK_SYSTEM_INFO: SystemInfo = {
 
 const MOCK_CONTAINERS: Container[] = [
   {
+    id: 1,
+    containerId: "mock-12345",
     containerName: "gpu-mock-abc123",
+    tunnelUrl: "https://mock.trycloudflare.com",
     gpu: "RTX 4090",
     status: "running",
     hoursUsed: 1.5,
     cost: 36.0,
-    createdAt: new Date().toISOString(),
-    jupyterPort: 8888,
+    startedAt: new Date().toISOString(),
   },
 ];
 

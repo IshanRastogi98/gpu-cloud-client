@@ -52,11 +52,11 @@ export function ContainerCard({
 
         {/* Right Actions */}
         <div className="flex flex-wrap items-center gap-3">
-          {isRunning && (
+          {isRunning && container.tunnelUrl && (
             <Button 
               variant="outline" 
               className="border-violet-500/50 text-violet-300 hover:bg-violet-500/10 hover:text-violet-200"
-              onClick={() => window.open(`/api/containers/${container.containerName}/jupyter`, '_blank')}
+              onClick={() => window.open(container.tunnelUrl!, '_blank')}
             >
               <ExternalLink className="w-4 h-4 mr-2" />
               Jupyter
@@ -64,12 +64,17 @@ export function ContainerCard({
           )}
           
           <ContainerActions 
-            containerName={container.containerName} 
+            containerId={container.containerId} 
             status={container.status} 
             onComplete={onActionComplete} 
           />
         </div>
       </CardContent>
+      {isRunning && (
+        <div className="bg-yellow-500/10 border-t border-yellow-500/20 p-3 text-sm text-yellow-200 text-center font-medium">
+          ⚠️ Ephemeral Storage Only. Max 2GB. You MUST download your files before stopping the instance, or they will be permanently lost.
+        </div>
+      )}
     </Card>
   )
 }

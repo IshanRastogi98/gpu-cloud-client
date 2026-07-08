@@ -3,7 +3,7 @@ import { hostNodes } from '@/drizzle/schema'
 import { eq }        from 'drizzle-orm'
 import { getMockResponse } from '@/lib/mocks/gpu.mock'
 
-async function getOnlineHostUrl(): Promise<string | null> {
+export async function getOnlineHostUrl(): Promise<string | null> {
   const rows = await db.select({ url: hostNodes.tunnelUrl })
     .from(hostNodes)
     .where(eq(hostNodes.status, 'online'))

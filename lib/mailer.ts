@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer'
 import { verificationEmailTemplate } from '@/emails/verification.email'
+import { warningEmailTemplate } from '@/emails/warning.email'
 
 // If SMTP_HOST is not set, fall back to jsonTransport which logs to console.
 // This lets devs see the OTP code during local development without any SMTP setup.
@@ -31,5 +32,23 @@ export async function sendVerificationEmail(
   if (!process.env.SMTP_HOST) {
     console.log('\n[mailer] No SMTP configured — OTP code for', email, ':', code)
     console.log('[mailer] Full message:', JSON.stringify(info, null, 2))
+  }
+}
+
+export async function sendWarningEmail(
+  email: string,
+  name: string,
+  containerName: string,
+  remainingHours: number
+): Promise<void> {
+  const info = await transporter.sendMail({
+    from:    process.env.SMTP_FROM ?? '"GPUCloud" <noreply@gpucloud.dev>',
+    to:      email,
+    subject: '⚠️ GPUCloud - Container Auto-Shutdown Warning',
+    html: warningEmailTemplate(name, containerName, remainingHours)
+  })
+
+  if (!process.env.SMTP_HOST) {
+    console.log('\n[mailer] No SMTP configured — Warning email for', email)
   }
 }

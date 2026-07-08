@@ -21,6 +21,7 @@ export const users = pgTable("users", {
   verifyCode: text("verify_code"),
   verifyCodeExpiry: timestamp("verify_code_expiry", tz),
   createdAt: timestamp("created_at", tz).defaultNow(),
+  usedComputeMinutes: integer("used_compute_minutes").default(0),
 });
 
 export const hostNodes = pgTable("host_nodes", {
@@ -36,16 +37,12 @@ export const hostNodes = pgTable("host_nodes", {
 export const containers = pgTable("containers", {
   id: serial("id").primaryKey(),
   email: text("email").notNull(),
-  containerName: text("container_name").unique().notNull(),
-  gpu: text("gpu"),
-  status: text("status").default("running"),
-  createdAt: timestamp("created_at", tz).defaultNow(),
-  totalHours: real("total_hours").default(0),
-  lastStarted: timestamp("last_started", tz),
-  hourlyRate: real("hourly_rate"),
-  totalBill: real("total_bill").default(0),
-  billPaid: integer("bill_paid").default(0),
-  jupyterPort: integer("jupyter_port"),
+  containerId: text("container_id"),
+  tunnelUrl: text("tunnel_url"),
+  status: text("status").default("booting"), // booting, running, stopped, failed
+  startedAt: timestamp("started_at", tz).defaultNow(),
+  stoppedAt: timestamp("stopped_at", tz),
+  warningSent: boolean("warning_sent").default(false), // For the Reaper 2-hr warning
 });
 
 export const jobs = pgTable("jobs", {
