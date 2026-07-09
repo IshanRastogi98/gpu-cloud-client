@@ -9,7 +9,7 @@ export function ContainerList({
   loading,
   onRefresh,
 }: {
-  containers: Container[];
+  containers: Container[] | [];
   loading: boolean;
   onRefresh: () => void;
 }) {
