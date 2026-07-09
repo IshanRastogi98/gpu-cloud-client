@@ -4,9 +4,8 @@ import { logger } from "@/lib/logger";
 
 export async function GET(req: Request) {
   try {
-    const authHeader = req.headers.get("Authorization");
-    const expectedAuth = `Bearer ${process.env.AGENT_SECRET}`;
-    if (!authHeader || authHeader !== expectedAuth) {
+    const { verifyHostToken } = await import("@/lib/jwt");
+    if (!verifyHostToken(req, "/api/internal/auth/ping")) {
       return NextResponse.json(fail("Unauthorized", 401), { status: 401 });
     }
     return NextResponse.json(

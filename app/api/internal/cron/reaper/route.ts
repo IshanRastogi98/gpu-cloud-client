@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { sendWarningEmail } from "@/lib/mailer";
 import axios from "axios";
 import { getOnlineHostUrl } from "@/lib/host-proxy";
+import { mintScopedToken } from "@/lib/jwt";
 
 export async function GET(req: Request) {
   const authHeader = req.headers.get("authorization");
@@ -58,8 +59,9 @@ export async function GET(req: Request) {
         if (hostUrl) {
           try {
             if (c.containerId) {
+              const token = mintScopedToken(c.containerId, "stop", 60);
               await axios.post(`${hostUrl}/containers/${c.containerId}/stop`, {}, {
-                headers: { Authorization: `Bearer ${process.env.AGENT_SECRET}` }
+                headers: { Authorization: `Bearer ${token}` }
               });
             }
           } catch (err) {

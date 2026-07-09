@@ -6,6 +6,7 @@ import { ok, fail } from "@/types/api";
 import { eq, and } from "drizzle-orm";
 import axios from "axios";
 import { getOnlineHostUrl } from "@/lib/host-proxy";
+import { mintScopedToken } from "@/lib/jwt";
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await auth();
@@ -31,8 +32,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const hostUrl = await getOnlineHostUrl();
     if (hostUrl) {
       try {
+        const token = mintScopedToken(containerId, "stop", 60);
         await axios.post(`${hostUrl}/containers/${containerId}/stop`, {}, {
-          headers: { Authorization: `Bearer ${process.env.AGENT_SECRET}` }
+          headers: { Authorization: `Bearer ${token}` }
         });
       } catch (err: any) {
         // Even if host fails (e.g. Host crash/offline), we still want to mark it stopped in DB to stop billing

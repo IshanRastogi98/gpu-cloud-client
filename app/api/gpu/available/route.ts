@@ -1,11 +1,43 @@
 import { auth } from "@/app/api/auth/[...nextauth]/route";
-import { proxyToHost } from "@/lib/host-proxy";
-import { fail } from "@/types/api";
+import { hostHttp } from "@/lib/host";
+import { getOnlineHostUrl, proxyToHost } from "@/lib/host-proxy";
+import { mintScopedToken } from "@/lib/jwt";
+import { logger } from "@/lib/logger";
+import { fail, ok } from "@/types/api";
+import { NextResponse } from "next/server";
 
-export async function GET() {
+export async function GET(req: Request) {
   const session = await auth();
   if (!session?.user)
     return Response.json(fail("Unauthorized", 401), { status: 401 });
 
-  return proxyToHost("/available-gpus");
+  try {
+    if (process.env.MOCK_GPU === "true") {
+      const { MOCK_AVAILABLE_GPUS } = await import("@/lib/mocks/gpu.mock");
+      return NextResponse.json(
+        ok(MOCK_AVAILABLE_GPUS, "Fetched mock GPUs", 200),
+        { status: 200 },
+      );
+    }
+
+    const token = mintScopedToken(null, "gpu/available");
+    const tunnelUrl = await getOnlineHostUrl();
+    if (!tunnelUrl) {
+      return NextResponse.json(ok([], "No hosts online", 200), { status: 200 });
+    }
+    const res = await hostHttp.get(`${tunnelUrl}/gpu/available`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    return NextResponse.json(ok(res.data.data, "Fetched GPUs", 200), {
+      status: 200,
+    });
+  } catch (err) {
+    logger.error({ err }, "[gpu/available] Failed to fetch available GPUs");
+    return NextResponse.json(fail("Failed to fetch available GPUs", 500), {
+      status: 500,
+    });
+  }
 }

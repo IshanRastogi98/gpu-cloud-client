@@ -7,7 +7,9 @@ import {
   serial,
   integer,
   real,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm"; //->not raw sql but sql template tags
 
 const tz = { withTimezone: true } as const; // shorthand — every timestamp uses this
 
@@ -34,16 +36,25 @@ export const hostNodes = pgTable("host_nodes", {
   lastSeen: timestamp("last_seen", tz).defaultNow(),
 });
 
-export const containers = pgTable("containers", {
-  id: serial("id").primaryKey(),
-  email: text("email").notNull(),
-  containerId: text("container_id"),
-  tunnelUrl: text("tunnel_url"),
-  status: text("status").default("booting"), // booting, running, stopped, failed
-  startedAt: timestamp("started_at", tz).defaultNow(),
-  stoppedAt: timestamp("stopped_at", tz),
-  warningSent: boolean("warning_sent").default(false), // For the Reaper 2-hr warning
-});
+export const containers = pgTable(
+  "containers",
+  {
+    id: serial("id").primaryKey(),
+    email: text("email").notNull(),
+    containerId: text("container_id"),
+    tunnelUrl: text("tunnel_url"),
+    jupyterToken: text("jupyter_token"),
+    status: text("status").default("booting"), // booting, running, stopped, failed
+    startedAt: timestamp("started_at", tz).defaultNow(),
+    stoppedAt: timestamp("stopped_at", tz),
+    warningSent: boolean("warning_sent").default(false), // For the Reaper 2-hr warning
+  },
+  (table) => [
+    uniqueIndex("one_active_container_per_user")
+      .on(table.email)
+      .where(sql`${table.status} IN ('booting', 'running')`), // -> this sql is not raw sql as orm will convert and add protections(from sql injections) it into appropriate sql
+  ],
+);
 
 export const jobs = pgTable("jobs", {
   id: serial("id").primaryKey(),

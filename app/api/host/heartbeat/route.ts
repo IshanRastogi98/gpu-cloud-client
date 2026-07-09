@@ -8,8 +8,8 @@ import { z }         from 'zod'
 const Schema = z.object({ tunnelUrl: z.string().url() })
 
 export async function POST(req: Request) {
-  const authHeader = req.headers.get('authorization') ?? ''
-  if (authHeader !== `Bearer ${process.env.AGENT_SECRET}`) {
+  const { verifyHostToken } = await import("@/lib/jwt");
+  if (!verifyHostToken(req, "/api/host/heartbeat")) {
     return Response.json(fail('Unauthorized', 401), { status: 401 })
   }
 

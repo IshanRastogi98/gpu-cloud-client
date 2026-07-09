@@ -34,15 +34,21 @@ export async function POST(req: Request) {
       .from(storageUsage)
       .where(eq(storageUsage.email, email))
       .limit(1);
-    const usage = usageRows[0] || { uploadsUsedBytes: 0, resultsUsedBytes: 0, generalUsedBytes: 0 };
+    const usage = usageRows[0] || {
+      uploadsUsedBytes: 0,
+      resultsUsedBytes: 0,
+      generalUsedBytes: 0,
+    };
 
     // ── Workspace upload → gpucloud-general (public), tracking quota ─────────
     if (context === "workspace") {
       const currentGeneralBytes = usage.generalUsedBytes ?? 0;
       const MAX_GENERAL_BYTES = 5 * 1024 * 1024;
-      
+
       if (currentGeneralBytes + fileSize > MAX_GENERAL_BYTES) {
-        return Response.json(fail(`Storage limit reached (5MB)`, 413), { status: 413 });
+        return Response.json(fail(`Storage limit reached (5MB)`, 413), {
+          status: 413,
+        });
       }
 
       const fileKey = `workspace/${email}/${randomUUID()}.${ext}`;

@@ -7,7 +7,7 @@ import { ok } from "@/types/api";
 // Static mock data — typed against real interfaces so TypeScript catches drift
 // ---------------------------------------------------------------------------
 
-const MOCK_GPU_INFO: GpuInfo = {
+export const MOCK_GPU_INFO: GpuInfo = {
   name: "RTX 4090 (mock)",
   memoryTotal: 24576,
   memoryUsed: 4200,
@@ -17,7 +17,7 @@ const MOCK_GPU_INFO: GpuInfo = {
   powerDraw: 180.5,
 };
 
-const MOCK_AVAILABLE_GPUS: GpuSpec[] = [
+export const MOCK_AVAILABLE_GPUS: GpuSpec[] = [
   { name: "RTX 4090", cores: 16384, price: 24.0 },
   { name: "RTX 3090", cores: 10496, price: 3.0 },
   { name: "A100", cores: 6912, price: 32.0 },
@@ -34,14 +34,18 @@ const MOCK_SYSTEM_INFO: SystemInfo = {
 const MOCK_CONTAINERS: Container[] = [
   {
     id: 1,
+    email: "demo@gpucloud.dev",
     containerId: "mock-12345",
     containerName: "gpu-mock-abc123",
     tunnelUrl: "https://mock.trycloudflare.com",
+    jupyterToken: "mock-token-xyz123",
     gpu: "RTX 4090",
     status: "running",
     hoursUsed: 1.5,
     cost: 36.0,
     startedAt: new Date().toISOString(),
+    stoppedAt: null,
+    warningSent: false,
   },
 ];
 
