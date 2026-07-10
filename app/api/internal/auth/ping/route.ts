@@ -5,17 +5,18 @@ import { logger } from "@/lib/logger";
 export async function GET(req: Request) {
   try {
     const { verifyHostToken } = await import("@/lib/jwt");
-    if (!verifyHostToken(req, "/api/internal/auth/ping")) {
+    const valid = verifyHostToken(req, "/api/internal/auth/ping");
+
+    if (!valid) {
       return NextResponse.json(fail("Unauthorized", 401), { status: 401 });
     }
+
     return NextResponse.json(
-      ok({ ok: true }, "Authenticated Successfully", 200),
+      ok({ ok: true }, "Authenticated successfully", 200),
       { status: 200 },
     );
   } catch (error) {
     logger.error({ error }, "[internal/auth/ping GET]");
-    return NextResponse.json(fail("Internal server error", 500), {
-      status: 500,
-    });
+    return NextResponse.json(fail("Internal server error", 500), { status: 500 });
   }
 }

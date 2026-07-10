@@ -1,6 +1,6 @@
 "use client";
 import { logger } from "@/lib/logger";
-import axios, { AxiosError } from "axios";
+import axios, { AxiosError, AxiosResponse } from "axios";
 import type { ApiResponse } from "@/types/api";
 import { toast } from "sonner";
 
@@ -11,6 +11,27 @@ import { ContainerList } from "./ContainerList";
 import type { GpuSpec } from "@/types/gpu";
 import type { Container } from "@/types/container";
 
+const getErrorMessage = (
+  res: PromiseSettledResult<AxiosResponse<ApiResponse<any>>>,
+): string | null => {
+  if (res.status === "rejected") {
+    const axiosError = res.reason;
+    // Pull error message from server JSON payload if available, else use network message
+    return (
+      axiosError?.response?.data?.message ||
+      axiosError?.message ||
+      "Network Error"
+    );
+  }
+
+  // Fallback if backend sends status 200 but success payload is false
+  if (res.status === "fulfilled" && !res.value.data?.success) {
+    return res.value.data.message || "Operation failed";
+  }
+
+  return null;
+};
+
 export function InstancesPage() {
   const [gpus, setGpus] = useState<GpuSpec[]>([]);
   const [containers, setContainers] = useState<Container[]>([]);
@@ -18,25 +39,47 @@ export function InstancesPage() {
 
   const fetchData = async () => {
     try {
-      const [gpuRes, contRes] = await Promise.all([
+      const [gpuRes, contRes] = await Promise.allSettled([
         axios.get<ApiResponse<GpuSpec[]>>("/api/gpu/available"),
         axios.get<ApiResponse<Container[]>>("/api/containers"),
       ]);
 
-      if (gpuRes.data?.success) {
-        setGpus(gpuRes.data.data ?? []);
+      const gpuError = getErrorMessage(gpuRes);
+      const contError = getErrorMessage(contRes);
+
+      logger.info(
+        {
+          gpuFetched: !gpuError,
+          containersFetched: !contError,
+          errors: { gpuError, contError },
+        },
+        "[InstancesPage] Fetched data summary",
+      );
+
+      if (!contError && contRes.status === "fulfilled") {
+        setContainers(contRes.value.data.data ?? []);
       }
 
-      if (contRes.data?.success) {
-        setContainers(contRes.data.data ?? []);
+      if (!gpuError && gpuRes.status === "fulfilled") {
+        // Extracts your API wrapper structure: axiosResponse.data.data
+        setGpus(gpuRes.value.data.data ?? []);
       }
-    } catch (err) {
-      logger.error({ err: err }, "[InstancesPage]");
-      if (axios.isAxiosError(err)) {
-        toast.error(err.response?.data?.message || "Failed to fetch instances");
-      } else {
-        toast.error("Failed to fetch instances");
+
+      if (gpuError && contError) {
+        setGpus([]);
+        throw new Error(`GPU: ${gpuError} | Containers: ${contError}`);
+      } else if (gpuError) {
+        setGpus([]);
+        throw new Error(`GPU Error: ${gpuError}`);
+      } else if (contError) {
+        throw new Error(`Container Error: ${contError}`);
       }
+    } catch (err: any) {
+      logger.error(
+        { message: err.message },
+        "[InstancesPage] Critical failure in data initialization",
+      );
+      toast.error(err.message || "Failed to fetch instances");
     } finally {
       setLoading(false);
     }

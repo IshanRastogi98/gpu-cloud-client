@@ -38,7 +38,7 @@ export function Topbar() {
         const res = await axios.get("/api/gpu/info");
         if (mounted) setGpuStatus(res.status === 200 ? "online" : "offline");
       } catch (err) {
-      logger.error({ err }, "[Topbar.checkGpu]");
+        logger.error({ err }, "[Topbar.checkGpu]");
         if (mounted) setGpuStatus("offline");
       }
     }
