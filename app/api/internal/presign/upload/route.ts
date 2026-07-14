@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getResultUploadUrl } from "@/lib/supabase";
-import { logger } from "@/lib/logger";
+import { logger, formatApiError } from "@/lib/logger";
 import { fail, ok } from "@/types";
 import { db } from "@/lib/db";
 import { jobs, storageUsage } from "@/drizzle/schema";

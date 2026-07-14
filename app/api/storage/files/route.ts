@@ -1,4 +1,4 @@
-import { logger } from "@/lib/logger";
+import { logger, formatApiError } from "@/lib/logger";
 import { auth } from "@/app/api/auth/[...nextauth]/route";
 import { db } from "@/lib/db";
 import { storageUsage } from "@/drizzle/schema";
@@ -16,7 +16,7 @@ const UPLOADS_LIMIT_MB = Number(process.env.MAX_STORAGE_MB) || 36;
 const RESULTS_LIMIT_MB = Number(process.env.MAX_RESULTS_MB) || 50;
 const GENERAL_LIMIT_MB = Number(process.env.MAX_GENERAL_MB) || 5;
 
-export async function GET(_req: Request) {
+export async function GET(req: Request) {
   const session = await auth();
   if (!session?.user?.email)
     return Response.json(fail("Unauthorized", 401), { status: 401 });
@@ -110,9 +110,7 @@ export async function GET(_req: Request) {
 
         if (error) {
           logger.error(
-            {
-              err,
-            },
+            formatApiError(req, error),
             "Failed to list result folder",
           );
           return []; // don't let one bad folder kill the whole listing
@@ -191,26 +189,7 @@ export async function GET(_req: Request) {
 
     return Response.json(ok(payload, "Storage fetched"), { status: 200 });
   } catch (err) {
-    logger.error(
-      {
-        path:
-          typeof req !== "undefined"
-            ? req.url
-            : typeof request !== "undefined"
-              ? request.url
-              : undefined,
-        method:
-          typeof req !== "undefined"
-            ? req.method
-            : typeof request !== "undefined"
-              ? request.method
-              : undefined,
-        error_kind: err instanceof Error ? err.name : undefined,
-        error_message: err instanceof Error ? err.message : String(err),
-        error_stack: err instanceof Error ? err.stack : undefined,
-      },
-      "[storage/files GET]",
-    );
+    logger.error(formatApiError(req, err), "[storage/files GET]");
     return Response.json(fail("Internal server error", 500), { status: 500 });
   }
 }

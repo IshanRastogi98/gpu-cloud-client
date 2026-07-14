@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import z from "zod";
 import { sendVerificationEmail } from "@/lib/mailer";
 import { createVerifyCode } from "@/lib/crypto";
-import { logger } from "@/lib/logger";
+import { logger, formatApiError } from "@/lib/logger";
 
 const ResendVerifyEmailSchema = z.object({ email: z.email() });
 

@@ -1,4 +1,4 @@
-import { logger } from "@/lib/logger";
+import { logger, formatApiError } from "@/lib/logger";
 import { db } from "@/lib/db";
 import { hostNodes } from "@/drizzle/schema";
 import { ok, fail } from "@/types/api";

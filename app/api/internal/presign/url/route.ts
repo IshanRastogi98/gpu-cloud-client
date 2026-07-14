@@ -1,4 +1,4 @@
-import { logger } from "@/lib/logger";
+import { logger, formatApiError } from "@/lib/logger";
 import { fail, ok } from "@/types";
 import { NextResponse } from "next/server";
 

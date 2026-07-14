@@ -1,4 +1,4 @@
-import { logger } from "@/lib/logger";
+import { logger, formatApiError } from "@/lib/logger";
 import { auth } from "@/app/api/auth/[...nextauth]/route";
 import { db } from "@/lib/db";
 import { containers, users } from "@/drizzle/schema";

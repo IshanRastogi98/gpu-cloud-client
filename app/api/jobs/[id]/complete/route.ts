@@ -1,4 +1,4 @@
-import { logger } from "@/lib/logger";
+import { logger, formatApiError } from "@/lib/logger";
 import { db } from "@/lib/db";
 import { jobs, storageUsage } from "@/drizzle/schema";
 import { eq, sql } from "drizzle-orm";

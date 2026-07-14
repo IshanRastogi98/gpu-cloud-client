@@ -1,4 +1,4 @@
-import { logger } from "@/lib/logger";
+import { logger, formatApiError } from "@/lib/logger";
 import { auth } from "@/app/api/auth/[...nextauth]/route";
 import { db } from "@/lib/db";
 import { jobs, storageUsage } from "@/drizzle/schema";
@@ -78,12 +78,7 @@ export async function POST(
           logger.info({ key: key }, "[jobs/retry deletion at this key]");
         } catch (err) {
           // supress and log it anyway
-          logger.error(
-            {
-              err,
-            },
-            "[jobs/retry]",
-          );
+          logger.error(formatApiError(req, err), "[jobs/retry]");
         }
       }
       // 6.2 reset job

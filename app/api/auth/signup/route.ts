@@ -1,4 +1,4 @@
-import { logger } from "@/lib/logger";
+import { logger, formatApiError } from "@/lib/logger";
 import { RegisterSchema } from "@/lib/schemas/user.schema";
 import { getUserByEmail, createUser } from "@/lib/user";
 import { createVerifyCode, hashPassword } from "@/lib/crypto";

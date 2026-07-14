@@ -1,4 +1,4 @@
-import { logger } from "@/lib/logger";
+import { logger, formatApiError } from "@/lib/logger";
 import { VerifyEmailSchema } from "@/lib/schemas/user.schema";
 import { verifyUserEmail } from "@/lib/user";
 import { ok, fail } from "@/types/api";

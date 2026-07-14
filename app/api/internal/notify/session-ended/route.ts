@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ok, fail } from "@/types";
-import { logger } from "@/lib/logger";
+import { logger, formatApiError } from "@/lib/logger";
 import { db } from "@/lib/db";
 import { users, containers } from "@/drizzle/schema";
 import { eq } from "drizzle-orm";
@@ -94,7 +94,7 @@ export async function POST(req: Request) {
       status: 200,
     });
   } catch (err) {
-    logger.error({ err }, "[notify/session-ended POST]");
+    logger.error(formatApiError(req, err), "[notify/session-ended POST]");
     return NextResponse.json(fail("Internal server error", 500), {
       status: 500,
     });

@@ -2,7 +2,7 @@ import { auth } from "@/app/api/auth/[...nextauth]/route";
 import { hostHttp } from "@/lib/host";
 import { getOnlineHostUrl, proxyToHost } from "@/lib/host-proxy";
 import { mintScopedToken } from "@/lib/jwt";
-import { logger } from "@/lib/logger";
+import { logger, formatApiError } from "@/lib/logger";
 import { fail, ok } from "@/types/api";
 import { NextResponse } from "next/server";
 

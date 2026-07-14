@@ -1,4 +1,4 @@
-import { logger } from "@/lib/logger";
+import { logger, formatApiError } from "@/lib/logger";
 import { auth } from "@/app/api/auth/[...nextauth]/route";
 import { db } from "@/lib/db";
 import { containers, users } from "@/drizzle/schema";
@@ -126,9 +126,7 @@ export async function POST(req: Request) {
       );
     } catch (err: any) {
       logger.error(
-        {
-          err,
-        },
+        formatApiError(req, err),
         "[containers/launch] Host API failed",
       );
 
@@ -143,12 +141,7 @@ export async function POST(req: Request) {
       });
     }
   } catch (err) {
-    logger.error(
-      {
-        err,
-      },
-      "[containers/launch]",
-    );
+    logger.error(formatApiError(req, err), "[containers/launch]");
     return Response.json(fail("Internal server error", 500), { status: 500 });
   }
 }

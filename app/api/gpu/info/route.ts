@@ -2,12 +2,12 @@ import { auth } from "@/app/api/auth/[...nextauth]/route";
 import { hostHttp } from "@/lib/host";
 import { getOnlineHostUrl, proxyToHost } from "@/lib/host-proxy";
 import { mintScopedToken } from "@/lib/jwt";
-import { logger } from "@/lib/logger";
+import { logger, formatApiError } from "@/lib/logger";
 import { fail, ok } from "@/types/api";
 import axios from "axios";
 import { NextResponse } from "next/server";
 
-export async function GET() {
+export async function GET(req: Request) {
   const session = await auth();
   if (!session?.user)
     return Response.json(fail("Unauthorized", 401), { status: 401 });
@@ -36,21 +36,12 @@ export async function GET() {
     return NextResponse.json(ok(res.data.data, "Fetched GPU info", 200), {
       status: 200,
     });
-  } catch (err) {
+  } catch (err: any) {
     logger.error(
-      {
-        err,
-      },
+      formatApiError(req, err),
       "[gpu/info] Failed to fetch GPU info",
     );
     if (axios.isAxiosError(err)) {
-      logger.error(
-        {
-          err,
-        },
-        "[gpu/available] Error while fetching available GPUs",
-      );
-
       if (err.response?.status !== 500) {
         return NextResponse.json(fail("No GPU host online", 503), {
           status: 503,

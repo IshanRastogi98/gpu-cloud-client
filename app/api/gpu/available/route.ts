@@ -2,7 +2,7 @@ import { auth } from "@/app/api/auth/[...nextauth]/route";
 import { hostHttp } from "@/lib/host";
 import { getOnlineHostUrl, proxyToHost } from "@/lib/host-proxy";
 import { mintScopedToken } from "@/lib/jwt";
-import { logger } from "@/lib/logger";
+import { logger, formatApiError } from "@/lib/logger";
 import { fail, ok } from "@/types/api";
 import axios from "axios";
 import { NextResponse } from "next/server";
@@ -38,8 +38,10 @@ export async function GET(req: Request) {
     });
   } catch (err) {
     if (axios.isAxiosError(err)) {
-      logger.error({
-      err}, "[gpu/available] Error while fetching available GPUs");
+      logger.error(
+        formatApiError(req, err),
+        "[gpu/available] Error while fetching available GPUs",
+      );
 
       if (err.response?.status !== 500) {
         return NextResponse.json(fail("No GPU host online", 503), {

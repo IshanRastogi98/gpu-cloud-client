@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { logger } from "@/lib/logger";
+import { logger, formatApiError } from "@/lib/logger";
 import { db } from "@/lib/db";
 import { containers } from "@/drizzle/schema";
 import { and, inArray, lt, sql } from "drizzle-orm";

@@ -1,4 +1,4 @@
-import { logger } from "@/lib/logger";
+import { logger, formatApiError } from "@/lib/logger";
 import { auth } from "@/app/api/auth/[...nextauth]/route";
 import { supabase, GENERAL_BUCKET, deleteFile } from "@/lib/supabase";
 import { ok, fail } from "@/types/api";

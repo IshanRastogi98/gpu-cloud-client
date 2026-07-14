@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { users } from "@/drizzle/schema";
 import { eq } from "drizzle-orm";
 import { ok, fail } from "@/types/api";
-import { logger } from "@/lib/logger";
+import { logger, formatApiError } from "@/lib/logger";
 
 export async function GET(req: Request) {
   const session = await auth();

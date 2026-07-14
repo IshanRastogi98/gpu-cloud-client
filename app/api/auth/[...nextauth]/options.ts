@@ -5,7 +5,7 @@ import Credentials from "next-auth/providers/credentials";
 import { LoginSchema } from "@/lib/schemas/user.schema";
 import { getUserByEmail, createOAuthUser } from "@/lib/user";
 import { verifyPassword } from "@/lib/crypto";
-import { logger } from "@/lib/logger";
+import { logger, formatApiError } from "@/lib/logger";
 
 export const authOptions: NextAuthConfig = {
   session: { strategy: "jwt" },

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getJobDownloadUrl } from "@/lib/supabase";
-import { logger } from "@/lib/logger";
+import { logger, formatApiError } from "@/lib/logger";
 import { fail, ok } from "@/types";
 
 export async function GET(req: Request) {

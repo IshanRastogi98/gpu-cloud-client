@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { fail, ok } from "@/types";
-import { logger } from "@/lib/logger";
+import { logger, formatApiError } from "@/lib/logger";
 
 export async function GET(req: Request) {
   try {
