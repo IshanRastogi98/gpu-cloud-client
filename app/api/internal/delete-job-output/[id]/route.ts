@@ -77,7 +77,12 @@ export async function DELETE(
         }
       } catch (err) {
         // supress if not found
-        logger.error({ err: err }, "[jobs/delete-job-output]");
+        logger.error(
+          {
+            err,
+          },
+          "[jobs/delete-job-output]",
+        );
       }
       // 4.2 reset job's outputUrl
       const rows = await db
@@ -93,7 +98,12 @@ export async function DELETE(
 
     return Response.json(ok({ jobId: job.id }, "Job output deleted", 204));
   } catch (err) {
-    logger.error({ err: err }, "[jobs/delete-job-output]");
+    logger.error(
+      {
+        err,
+      },
+      "[jobs/delete-job-output]",
+    );
     return Response.json(fail("Internal server error", 500), { status: 500 });
   }
 }

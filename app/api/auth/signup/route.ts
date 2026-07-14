@@ -61,7 +61,12 @@ export async function POST(req: Request) {
       { status: 201 },
     );
   } catch (err) {
-    logger.error({ err: err }, "[signup]");
+    logger.error(
+      {
+        err,
+      },
+      "[signup]",
+    );
     return NextResponse.json(fail("Internal server error", 500), {
       status: 500,
     });

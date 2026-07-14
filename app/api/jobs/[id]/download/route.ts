@@ -42,7 +42,9 @@ export async function GET(
       downloadUrl = await getResultDownloadUrl(key);
     } catch (error) {
       logger.error(
-        { err: error },
+        {
+          err,
+        },
         "[jobs/[id]/download] failed to get download URL",
       );
       return Response.json(fail("The file does not exists", 404), {
@@ -64,7 +66,26 @@ export async function GET(
       status: 200,
     });
   } catch (err) {
-    logger.error({ err }, "[jobs/[id]/download]");
+    logger.error(
+      {
+        path:
+          typeof req !== "undefined"
+            ? req.url
+            : typeof request !== "undefined"
+              ? request.url
+              : undefined,
+        method:
+          typeof req !== "undefined"
+            ? req.method
+            : typeof request !== "undefined"
+              ? request.method
+              : undefined,
+        error_kind: err instanceof Error ? err.name : undefined,
+        error_message: err instanceof Error ? err.message : String(err),
+        error_stack: err instanceof Error ? err.stack : undefined,
+      },
+      "[jobs/[id]/download]",
+    );
     return Response.json(fail("Internal server error", 500), { status: 500 });
   }
 }

@@ -110,7 +110,9 @@ export async function GET(_req: Request) {
 
         if (error) {
           logger.error(
-            { err: error, email, id },
+            {
+              err,
+            },
             "Failed to list result folder",
           );
           return []; // don't let one bad folder kill the whole listing
@@ -189,7 +191,26 @@ export async function GET(_req: Request) {
 
     return Response.json(ok(payload, "Storage fetched"), { status: 200 });
   } catch (err) {
-    logger.error({ err }, "[storage/files GET]");
+    logger.error(
+      {
+        path:
+          typeof req !== "undefined"
+            ? req.url
+            : typeof request !== "undefined"
+              ? request.url
+              : undefined,
+        method:
+          typeof req !== "undefined"
+            ? req.method
+            : typeof request !== "undefined"
+              ? request.method
+              : undefined,
+        error_kind: err instanceof Error ? err.name : undefined,
+        error_message: err instanceof Error ? err.message : String(err),
+        error_stack: err instanceof Error ? err.stack : undefined,
+      },
+      "[storage/files GET]",
+    );
     return Response.json(fail("Internal server error", 500), { status: 500 });
   }
 }

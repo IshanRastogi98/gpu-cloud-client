@@ -40,7 +40,12 @@ export async function POST(req: Request) {
       { status: 201 },
     );
   } catch (err) {
-    logger.error({ err: err }, "[jobs/submit]");
+    logger.error(
+      {
+        err,
+      },
+      "[jobs/submit]",
+    );
     return Response.json(fail("Internal server error", 500), { status: 500 });
   }
 }

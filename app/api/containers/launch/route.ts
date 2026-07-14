@@ -5,9 +5,17 @@ import { containers, users } from "@/drizzle/schema";
 import { ok, fail } from "@/types/api";
 import { eq, inArray } from "drizzle-orm";
 import axios from "axios";
-import { getOnlineHostUrl } from "@/lib/host-proxy";
+import { getOnlineHostDetails, getOnlineHostUrl } from "@/lib/host-proxy";
 import { mintScopedToken } from "@/lib/jwt";
 import { NextResponse } from "next/server";
+import z from "zod";
+
+const RequestBody = z.object({
+  gpuName: z
+    .string()
+    .min(1, "GPU name cannot be empty")
+    .max(255, "GPU name cannot be more than 255 characters"),
+});
 
 export async function POST(req: Request) {
   const session = await auth();
@@ -15,6 +23,17 @@ export async function POST(req: Request) {
     return Response.json(fail("Unauthorized", 401), { status: 401 });
 
   try {
+    const body = await req.json();
+
+    const parsed = RequestBody.safeParse(body);
+
+    if (!parsed.success) {
+      return NextResponse.json(
+        fail(parsed.error?.message ?? "Invalid request body", 400),
+        { status: 400 },
+      );
+    }
+
     const userResult = await db
       .select()
       .from(users)
@@ -23,11 +42,12 @@ export async function POST(req: Request) {
     if (!userResult.length)
       return Response.json(fail("User not found", 404), { status: 404 });
 
-    // Check 960 minute cap (Sub-Plan 3 rule)
-    if ((userResult[0].usedComputeMinutes || 0) >= 960) {
+    // §5C: Launch guard — minimum $0.50 balance
+    const MINIMUM_BALANCE_CENTS = 50;
+    if ((userResult[0].creditsBalanceCents ?? 0) < MINIMUM_BALANCE_CENTS) {
       return Response.json(
-        fail("Free tier limit (960 minutes) exceeded", 403),
-        { status: 403 },
+        fail("Insufficient credits — please top up before launching", 402),
+        { status: 402 },
       );
     }
 
@@ -58,7 +78,8 @@ export async function POST(req: Request) {
     }
 
     // Call Host API
-    const hostUrl = await getOnlineHostUrl();
+    // const hostUrl = await getOnlineHostUrl();
+    const { url: hostUrl, gpuName, vramMb, id } = await getOnlineHostDetails();
     if (!hostUrl) {
       // Rollback the booting lock
       await db.delete(containers).where(eq(containers.id, row.id));
@@ -79,12 +100,20 @@ export async function POST(req: Request) {
         },
       );
 
-      const { containerId, tunnelUrl, jupyterToken } = response.data.data;
+      const { containerId, tunnelUrl, jupyterToken, gpuId } =
+        response.data.data;
 
       // Update DB to running
       await db
         .update(containers)
-        .set({ containerId, tunnelUrl, jupyterToken, status: "running" })
+        .set({
+          containerId,
+          tunnelUrl,
+          jupyterToken,
+          status: "running",
+          gpuId: gpuId,
+          hostId: id,
+        })
         .where(eq(containers.id, row.id));
 
       return Response.json(
@@ -96,7 +125,12 @@ export async function POST(req: Request) {
         { status: 201 },
       );
     } catch (err: any) {
-      logger.error({ err }, "[containers/launch] Host API failed");
+      logger.error(
+        {
+          err,
+        },
+        "[containers/launch] Host API failed",
+      );
 
       // Rollback DB
       await db
@@ -109,7 +143,12 @@ export async function POST(req: Request) {
       });
     }
   } catch (err) {
-    logger.error({ err }, "[containers/launch]");
+    logger.error(
+      {
+        err,
+      },
+      "[containers/launch]",
+    );
     return Response.json(fail("Internal server error", 500), { status: 500 });
   }
 }

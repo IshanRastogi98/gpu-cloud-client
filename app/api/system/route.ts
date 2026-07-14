@@ -46,7 +46,12 @@ export async function GET() {
       status: 200,
     });
   } catch (err) {
-    logger.error({ err }, "[system/info] Failed to fetch system info");
+    logger.error(
+      {
+        err,
+      },
+      "[system/info] Failed to fetch system info",
+    );
     return NextResponse.json(fail("Failed to fetch system info", 500), {
       status: 500,
     });

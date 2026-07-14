@@ -1,5 +1,5 @@
 {
-  "id": "1dad17df-78e7-4876-a765-f589ddf680d5",
+  "id": "82980788-9a41-4733-be70-3d47575c0005",
   "prevId": "6d42fc12-3f7a-4fda-a42d-6f7e55a0aac1",
   "version": "7",
   "dialect": "postgresql",
@@ -17,6 +17,12 @@
         "email": {
           "name": "email",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "container_id": {
+          "name": "container_id",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },
@@ -53,7 +59,21 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {},
+      "foreignKeys": {
+        "container_history_container_id_containers_id_fk": {
+          "name": "container_history_container_id_containers_id_fk",
+          "tableFrom": "container_history",
+          "tableTo": "containers",
+          "columnsFrom": [
+            "container_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -76,8 +96,20 @@
           "primaryKey": false,
           "notNull": true
         },
+        "host_id": {
+          "name": "host_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "container_id": {
           "name": "container_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gpu_id": {
+          "name": "gpu_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -120,6 +152,12 @@
           "primaryKey": false,
           "notNull": false,
           "default": false
+        },
+        "session_ended_notified_at": {
+          "name": "session_ended_notified_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -140,7 +178,21 @@
           "with": {}
         }
       },
-      "foreignKeys": {},
+      "foreignKeys": {
+        "containers_host_id_host_nodes_id_fk": {
+          "name": "containers_host_id_host_nodes_id_fk",
+          "tableFrom": "containers",
+          "tableTo": "host_nodes",
+          "columnsFrom": [
+            "host_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -171,12 +223,6 @@
         },
         "vram_mb": {
           "name": "vram_mb",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cores": {
-          "name": "cores",
           "type": "integer",
           "primaryKey": false,
           "notNull": false
@@ -217,6 +263,12 @@
         "email": {
           "name": "email",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "container_id": {
+          "name": "container_id",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },
@@ -272,7 +324,21 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {},
+      "foreignKeys": {
+        "invoices_container_id_containers_id_fk": {
+          "name": "invoices_container_id_containers_id_fk",
+          "tableFrom": "invoices",
+          "tableTo": "containers",
+          "columnsFrom": [
+            "container_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -517,6 +583,13 @@
           "primaryKey": false,
           "notNull": false,
           "default": 0
+        },
+        "credits_balance_cents": {
+          "name": "credits_balance_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "default": 0
         }
       },
       "indexes": {},
@@ -531,6 +604,99 @@
           ]
         }
       },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.wallet_transactions": {
+      "name": "wallet_transactions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_cents": {
+          "name": "amount_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "related_invoice_id": {
+          "name": "related_invoice_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "razorpay_order_id": {
+          "name": "razorpay_order_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "razorpay_payment_id": {
+          "name": "razorpay_payment_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "unique_razorpay_payment_id": {
+          "name": "unique_razorpay_payment_id",
+          "columns": [
+            {
+              "expression": "razorpay_payment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"wallet_transactions\".\"razorpay_payment_id\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "wallet_transactions_related_invoice_id_invoices_id_fk": {
+          "name": "wallet_transactions_related_invoice_id_invoices_id_fk",
+          "tableFrom": "wallet_transactions",
+          "tableTo": "invoices",
+          "columnsFrom": [
+            "related_invoice_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

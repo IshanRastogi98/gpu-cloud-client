@@ -53,7 +53,12 @@ export async function GET(
 
     return Response.json(ok(data, "Jobs fetched"), { status: 200 });
   } catch (err) {
-    logger.error({ err }, "[jobs/[email]]");
+    logger.error(
+      {
+        err,
+      },
+      "[jobs/[email]]",
+    );
     return Response.json(fail("Internal server error", 500), { status: 500 });
   }
 }

@@ -98,7 +98,12 @@ export async function DELETE(
     );
     return NextResponse.json(ok(null, "File deleted"), { status: 200 });
   } catch (err) {
-    logger.error({ err }, "[storage/files DELETE]");
+    logger.error(
+      {
+        err,
+      },
+      "[storage/files DELETE]",
+    );
     return NextResponse.json(fail("Internal server error", 500), {
       status: 500,
     });

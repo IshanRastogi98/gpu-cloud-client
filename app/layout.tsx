@@ -6,7 +6,7 @@ import './globals.css'
 const geist = Geist({ subsets: ['latin'], variable: '--font-geist' })
 
 export const metadata: Metadata = {
-  title:       'GPUCloud — Rent GPU Compute',
+  title:       'GPUCloud | Rent GPU Compute',
   description: 'High-performance GPU rentals for AI, rendering, and video processing.'
 }
 

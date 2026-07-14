@@ -74,18 +74,7 @@ export function ContainerActions({
   return (
     <>
       <div className="flex items-center gap-2">
-        {status === "stopped" ? (
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={() => handleAction("start")}
-            disabled={loading}
-            className="border-green-500/50 text-green-400 hover:bg-green-500/10 hover:text-green-300"
-            title="Start Instance"
-          >
-            <Play className="w-4 h-4" />
-          </Button>
-        ) : (
+        {["running", "booting"].includes(status) && (
           <Button
             variant="outline"
             size="icon"

@@ -24,6 +24,7 @@ export const users = pgTable("users", {
   verifyCodeExpiry: timestamp("verify_code_expiry", tz),
   createdAt: timestamp("created_at", tz).defaultNow(),
   usedComputeMinutes: integer("used_compute_minutes").default(0),
+  creditsBalanceCents: integer("credits_balance_cents").default(0), // store cents, never float dollars
 });
 
 export const hostNodes = pgTable("host_nodes", {
@@ -31,7 +32,6 @@ export const hostNodes = pgTable("host_nodes", {
   tunnelUrl: text("tunnel_url").notNull(),
   gpuName: text("gpu_name"),
   vramMb: integer("vram_mb"),
-  cores: integer("cores"),
   status: text("status").default("online"),
   lastSeen: timestamp("last_seen", tz).defaultNow(),
 });
@@ -41,18 +41,21 @@ export const containers = pgTable(
   {
     id: serial("id").primaryKey(),
     email: text("email").notNull(),
+    hostId: integer("host_id").references(() => hostNodes.id), // which physical host owns this container
     containerId: text("container_id"),
+    gpuId: text("gpu_id"), // persists the in-memory GPU lock so reconciler can release it after a crash
     tunnelUrl: text("tunnel_url"),
     jupyterToken: text("jupyter_token"),
     status: text("status").default("booting"), // booting, running, stopped, failed
     startedAt: timestamp("started_at", tz).defaultNow(),
     stoppedAt: timestamp("stopped_at", tz),
-    warningSent: boolean("warning_sent").default(false), // For the Reaper 2-hr warning
+    warningSent: boolean("warning_sent").default(false),
+    sessionEndedNotifiedAt: timestamp("session_ended_notified_at", tz),
   },
   (table) => [
     uniqueIndex("one_active_container_per_user")
       .on(table.email)
-      .where(sql`${table.status} IN ('booting', 'running')`), // -> this sql is not raw sql as orm will convert and add protections(from sql injections) it into appropriate sql
+      .where(sql`${table.status} IN ('booting', 'running')`),
   ],
 );
 
@@ -87,6 +90,7 @@ export const storageUsage = pgTable("storage_usage", {
 export const invoices = pgTable("invoices", {
   id: serial("id").primaryKey(),
   email: text("email"),
+  containerId: integer("container_id").references(() => containers.id), // FK so history queries don't rely on containerName string matching
   containerName: text("container_name"),
   gpu: text("gpu"),
   usageHours: real("usage_hours"),
@@ -100,9 +104,31 @@ export const invoices = pgTable("invoices", {
 export const containerHistory = pgTable("container_history", {
   id: serial("id").primaryKey(),
   email: text("email"),
+  containerId: integer("container_id").references(() => containers.id), // FK so history is queryable without string matching
   containerName: text("container_name"),
   gpu: text("gpu"),
   totalHours: real("total_hours"),
   totalBill: real("total_bill"),
   deletedAt: timestamp("deleted_at", tz).defaultNow(),
 });
+
+export const walletTransactions = pgTable(
+  "wallet_transactions",
+  {
+    id: serial("id").primaryKey(),
+    email: text("email").notNull(),
+    type: text("type").notNull(), // 'topup' | 'debit' | 'refund'
+    amountCents: integer("amount_cents").notNull(), // positive for topup/refund, negative for debit
+    relatedInvoiceId: integer("related_invoice_id").references(
+      () => invoices.id,
+    ),
+    razorpayOrderId: text("razorpay_order_id"), // NEW — set at order creation, before payment completes
+    razorpayPaymentId: text("razorpay_payment_id"), // NEW — set from the webhook; the idempotency key for retried deliveries
+    createdAt: timestamp("created_at", tz).defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("unique_razorpay_payment_id")
+      .on(table.razorpayPaymentId)
+      .where(sql`${table.razorpayPaymentId} IS NOT NULL`), // debit/refund rows have no payment id — partial index skips them
+  ],
+);

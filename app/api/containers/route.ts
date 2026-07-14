@@ -44,7 +44,12 @@ export async function GET() {
 
     return NextResponse.json(ok(mapped, "Fetched containers"), { status: 200 });
   } catch (err) {
-    logger.error({ err }, "[containers/GET]");
+    logger.error(
+      {
+        err,
+      },
+      "[containers/GET]",
+    );
     return NextResponse.json(fail("Internal server error", 500), {
       status: 500,
     });

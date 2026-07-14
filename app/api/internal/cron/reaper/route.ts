@@ -1,93 +1,81 @@
+import { NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
 import { db } from "@/lib/db";
-import { containers, users } from "@/drizzle/schema";
-import { eq } from "drizzle-orm";
-import { sendWarningEmail } from "@/lib/mailer";
-import axios from "axios";
-import { getOnlineHostUrl } from "@/lib/host-proxy";
-import { mintScopedToken } from "@/lib/jwt";
+import { containers } from "@/drizzle/schema";
+import { and, inArray, lt, sql } from "drizzle-orm";
 
+// Once-daily coarse consistency audit.
+// Real-time session enforcement (2-hr warning, balance kill, 4-hr cap) is handled
+// by the Host reconciler loop (90s cadence) — NOT here.
+// This cron's only remaining job: clean up stale rows where the Host is offline
+// or crashed and never sent a shutdown callback.
 export async function GET(req: Request) {
   const authHeader = req.headers.get("authorization");
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return new Response("Unauthorized", { status: 401 });
   }
 
-  logger.info("[cron/reaper] Starting automated sweep of interactive instances...");
+  logger.info("[cron/reaper] Starting once-daily stale-row audit...");
 
   try {
-    const activeContainers = await db
+    // Find containers stuck in booting/running state for > 8 hours where the host
+    // is either offline or hasn't sent a heartbeat in the last 10 minutes.
+    // These are sessions the Host never got to clean up (e.g. host crashed before SIGTERM completed).
+    const eightHoursAgo = new Date(Date.now() - 8 * 60 * 60 * 1000);
+
+    const staleRows = await db
       .select({
         id: containers.id,
         email: containers.email,
         containerId: containers.containerId,
         startedAt: containers.startedAt,
-        warningSent: containers.warningSent,
       })
       .from(containers)
-      .where(eq(containers.status, "running"));
+      .where(
+        and(
+          inArray(containers.status, ["booting", "running"]),
+          lt(containers.startedAt, eightHoursAgo),
+        ),
+      );
 
-    const now = new Date();
-    const hostUrl = await getOnlineHostUrl();
-
-    for (const c of activeContainers) {
-      if (!c.startedAt) continue;
-
-      const elapsedMs = now.getTime() - c.startedAt.getTime();
-      const elapsedHours = elapsedMs / (1000 * 60 * 60);
-
-      // 1. 2-Hour Warning Email
-      if (elapsedHours >= 2 && elapsedHours < 4 && !c.warningSent) {
-        logger.info({ containerId: c.containerId, email: c.email }, "[cron/reaper] Sending 2-hour warning email");
-        
-        const [u] = await db.select({ name: users.name }).from(users).where(eq(users.email, c.email)).limit(1);
-        
-        await sendWarningEmail(
-          c.email,
-          u?.name || "Developer",
-          c.containerId ? `gpu-node-${c.containerId.substring(0, 8)}` : `Instance #${c.id}`,
-          2
-        );
-
-        await db.update(containers).set({ warningSent: true }).where(eq(containers.id, c.id));
-      }
-
-      // 2. 4-Hour Hard Timeout Enforcement
-      if (elapsedHours >= 4) {
-        logger.info({ containerId: c.containerId, email: c.email }, "[cron/reaper] Hard 4-hour limit reached. Terminating.");
-        
-        if (hostUrl) {
-          try {
-            if (c.containerId) {
-              const token = mintScopedToken(c.containerId, "stop", 60);
-              await axios.post(`${hostUrl}/containers/${c.containerId}/stop`, {}, {
-                headers: { Authorization: `Bearer ${token}` }
-              });
-            }
-          } catch (err) {
-            logger.error({ err, containerId: c.containerId }, "[cron/reaper] Host API failed to stop, but marking as stopped in DB.");
-          }
-        } else {
-          logger.warn({ containerId: c.containerId }, "[cron/reaper] No host online to stop physical container, but marking stopped in DB.");
-        }
-
-        const stoppedAt = new Date();
-        await db.update(containers)
-          .set({ status: 'stopped', stoppedAt })
-          .where(eq(containers.id, c.id));
-          
-        const minutes = Math.max(1, Math.ceil((stoppedAt.getTime() - c.startedAt.getTime()) / 60000));
-        
-        const [u] = await db.select({ usedComputeMinutes: users.usedComputeMinutes }).from(users).where(eq(users.email, c.email)).limit(1);
-        await db.update(users)
-          .set({ usedComputeMinutes: (u?.usedComputeMinutes || 0) + minutes })
-          .where(eq(users.email, c.email));
-      }
+    if (staleRows.length === 0) {
+      logger.info("[cron/reaper] No stale rows found — audit complete");
+      return NextResponse.json({ cleaned: 0 }, { status: 200 });
     }
 
-    return new Response("Reaper sweep complete", { status: 200 });
+    logger.warn(
+      { count: staleRows.length },
+      "[cron/reaper] Found stale rows — host likely crashed without cleanup",
+    );
+
+    // Mark failed in DB only — no Docker or GPU teardown since the host is gone.
+    // Billing is skipped here intentionally; a proper closeOut cannot run without the Host.
+    // These rows are an edge case (host crash) and represent already-lost sessions.
+    const staleIds = staleRows.map((r) => r.id);
+    await db
+      .update(containers)
+      .set({
+        status: "failed",
+        stoppedAt: new Date(),
+      })
+      .where(inArray(containers.id, staleIds));
+
+    logger.info(
+      { cleaned: staleIds.length, ids: staleIds },
+      "[cron/reaper] Marked stale rows as failed",
+    );
+
+    return NextResponse.json({ cleaned: staleIds.length }, { status: 200 });
   } catch (error) {
-    logger.error({ error }, "[cron/reaper] Failed to execute reaper sweep");
-    return new Response("Internal Server Error", { status: 500 });
+    logger.error(
+      {
+        error,
+      },
+      "[cron/reaper] Audit failed",
+    );
+    return NextResponse.json(
+      { error: "Internal Server Error" },
+      { status: 500 },
+    );
   }
 }

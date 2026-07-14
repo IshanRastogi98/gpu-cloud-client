@@ -56,7 +56,12 @@ export async function POST(req: Request) {
       },
     );
   } catch (error) {
-    logger.error({ err: error }, "[auth.verify.resend]");
+    logger.error(
+      {
+        err,
+      },
+      "[auth.verify.resend]",
+    );
     return NextResponse.json(fail("Internal server error", 500), {
       status: 500,
     });

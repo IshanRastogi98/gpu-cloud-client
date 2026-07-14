@@ -5,7 +5,12 @@ import { jobs, storageUsage } from "@/drizzle/schema";
 import { ok, fail, ApiResponse } from "@/types/api";
 import { eq, sql } from "drizzle-orm";
 import axios from "axios";
-import { deleteFile, extractKeyFromUrl, RESULTS_BUCKET, supabase } from "@/lib/supabase";
+import {
+  deleteFile,
+  extractKeyFromUrl,
+  RESULTS_BUCKET,
+  supabase,
+} from "@/lib/supabase";
 
 export async function POST(
   req: Request,
@@ -51,15 +56,16 @@ export async function POST(
         try {
           const key = extractKeyFromUrl(job.outputUrl, "results");
           const fileName = key.split("/").pop() || "";
-          
+
           const { data: objects } = await supabase.storage
             .from(RESULTS_BUCKET)
             .list(`${job.email}/${jobId}`, { search: fileName });
-            
-          const fileSize = objects?.find((o) => o.name === fileName)?.metadata?.size ?? 0;
+
+          const fileSize =
+            objects?.find((o) => o.name === fileName)?.metadata?.size ?? 0;
 
           await deleteFile("results", key);
-          
+
           if (fileSize > 0) {
             await db
               .update(storageUsage)
@@ -68,11 +74,16 @@ export async function POST(
               })
               .where(eq(storageUsage.email, job.email!));
           }
-          
+
           logger.info({ key: key }, "[jobs/retry deletion at this key]");
         } catch (err) {
           // supress and log it anyway
-          logger.error({ err: err }, "[jobs/retry]");
+          logger.error(
+            {
+              err,
+            },
+            "[jobs/retry]",
+          );
         }
       }
       // 6.2 reset job
@@ -98,7 +109,12 @@ export async function POST(
       status: 200,
     });
   } catch (err) {
-    logger.error({ err: err }, "[jobs/retry]");
+    logger.error(
+      {
+        err,
+      },
+      "[jobs/retry]",
+    );
     return Response.json(fail("Internal server error", 500), { status: 500 });
   }
 }

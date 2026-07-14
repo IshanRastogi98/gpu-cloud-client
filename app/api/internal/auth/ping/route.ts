@@ -16,7 +16,14 @@ export async function GET(req: Request) {
       { status: 200 },
     );
   } catch (error) {
-    logger.error({ error }, "[internal/auth/ping GET]");
-    return NextResponse.json(fail("Internal server error", 500), { status: 500 });
+    logger.error(
+      {
+        err,
+      },
+      "[internal/auth/ping GET]",
+    );
+    return NextResponse.json(fail("Internal server error", 500), {
+      status: 500,
+    });
   }
 }

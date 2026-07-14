@@ -101,7 +101,12 @@ export async function POST(req: Request) {
       status: 200,
     });
   } catch (err) {
-    logger.error({ err }, "[upload/presign]");
+    logger.error(
+      {
+        err,
+      },
+      "[upload/presign]",
+    );
     return Response.json(fail("Internal server error", 500), { status: 500 });
   }
 }

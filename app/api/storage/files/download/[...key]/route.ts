@@ -46,7 +46,12 @@ export async function GET(
       status: 200,
     });
   } catch (err) {
-    logger.error({ err }, "[storage/files/download]");
+    logger.error(
+      {
+        err,
+      },
+      "[storage/files/download]",
+    );
     return Response.json(fail("Internal server error", 500), { status: 500 });
   }
 }

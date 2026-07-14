@@ -108,7 +108,12 @@ export async function DELETE(
       });
     }
 
-    logger.error({ err }, "[jobs/[id] DELETE]");
+    logger.error(
+      {
+        err,
+      },
+      "[jobs/[id] DELETE]",
+    );
     return Response.json(fail("Internal server error", 500), { status: 500 });
   }
 }

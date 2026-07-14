@@ -37,10 +37,17 @@ export async function GET() {
       status: 200,
     });
   } catch (err) {
-    logger.error({ err }, "[gpu/info] Failed to fetch GPU info");
+    logger.error(
+      {
+        err,
+      },
+      "[gpu/info] Failed to fetch GPU info",
+    );
     if (axios.isAxiosError(err)) {
       logger.error(
-        { err },
+        {
+          err,
+        },
         "[gpu/available] Error while fetching available GPUs",
       );
 

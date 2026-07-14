@@ -45,7 +45,12 @@ export const authOptions: NextAuthConfig = {
             provider: user.provider,
           };
         } catch (error) {
-          logger.error({ err: error }, "[auth.signIn.authorize]");
+          logger.error(
+            {
+              error,
+            },
+            "[auth.signIn.authorize]",
+          );
         }
         return res;
       },
@@ -64,7 +69,27 @@ export const authOptions: NextAuthConfig = {
           });
         }
       } catch (error) {
-        logger.error({ err: error }, "[auth.signIn.createOAuthUser]");
+        logger.error(
+          {
+            path:
+              typeof req !== "undefined"
+                ? req.url
+                : typeof request !== "undefined"
+                  ? request.url
+                  : undefined,
+            method:
+              typeof req !== "undefined"
+                ? req.method
+                : typeof request !== "undefined"
+                  ? request.method
+                  : undefined,
+            error_kind: error instanceof Error ? error.name : undefined,
+            error_message:
+              error instanceof Error ? error.message : String(error),
+            error_stack: error instanceof Error ? error.stack : undefined,
+          },
+          "[auth.signIn.createOAuthUser]",
+        );
         return false;
       }
 

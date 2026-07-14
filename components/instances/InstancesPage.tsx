@@ -10,27 +10,9 @@ import { GpuCatalog } from "./GpuCatalog";
 import { ContainerList } from "./ContainerList";
 import type { GpuSpec } from "@/types/gpu";
 import type { Container } from "@/types/container";
+import { getErrorMessage } from "@/lib/getErrorMessage";
 
-const getErrorMessage = (
-  res: PromiseSettledResult<AxiosResponse<ApiResponse<any>>>,
-): string | null => {
-  if (res.status === "rejected") {
-    const axiosError = res.reason;
-    // Pull error message from server JSON payload if available, else use network message
-    return (
-      axiosError?.response?.data?.message ||
-      axiosError?.message ||
-      "Network Error"
-    );
-  }
 
-  // Fallback if backend sends status 200 but success payload is false
-  if (res.status === "fulfilled" && !res.value.data?.success) {
-    return res.value.data.message || "Operation failed";
-  }
-
-  return null;
-};
 
 export function InstancesPage() {
   const [gpus, setGpus] = useState<GpuSpec[]>([]);

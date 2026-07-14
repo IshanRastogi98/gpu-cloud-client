@@ -38,10 +38,8 @@ export async function GET(req: Request) {
     });
   } catch (err) {
     if (axios.isAxiosError(err)) {
-      logger.error(
-        { err },
-        "[gpu/available] Error while fetching available GPUs",
-      );
+      logger.error({
+      err}, "[gpu/available] Error while fetching available GPUs");
 
       if (err.response?.status !== 500) {
         return NextResponse.json(fail("No GPU host online", 503), {

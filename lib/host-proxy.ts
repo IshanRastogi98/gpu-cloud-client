@@ -11,6 +11,29 @@ export async function getOnlineHostUrl(): Promise<string | null> {
     .limit(1);
   return rows[0]?.url ?? null;
 }
+export async function getOnlineHostDetails(): Promise<{
+  id: number;
+  gpuName: string;
+  vramMb: number;
+  url: string | null;
+}> {
+  const rows = await db
+    .select({
+      id: hostNodes.id,
+      gpuName: hostNodes.gpuName,
+      vramMb: hostNodes.vramMb,
+      url: hostNodes.tunnelUrl,
+    })
+    .from(hostNodes)
+    .where(eq(hostNodes.status, "online"))
+    .limit(1);
+  return {
+    id: rows[0]?.id ?? 1,
+    gpuName: rows[0]?.gpuName ?? "default",
+    vramMb: rows[0]?.vramMb ?? 0,
+    url: rows[0]?.url ?? null,
+  };
+}
 
 export async function proxyToHost(
   path: string,
