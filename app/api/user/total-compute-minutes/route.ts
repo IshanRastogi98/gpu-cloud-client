@@ -30,9 +30,7 @@ export async function GET(req: Request) {
     );
   } catch (err) {
     logger.error(
-      {
-        err,
-      },
+      formatApiError(req, err),
       "[totalMinutes] Failed to fetch minutes",
     );
     return Response.json(fail("Internal server error", 500), { status: 500 });

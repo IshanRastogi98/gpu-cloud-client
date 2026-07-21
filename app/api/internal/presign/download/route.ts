@@ -30,12 +30,7 @@ export async function GET(req: Request) {
       { status: 201 },
     );
   } catch (err) {
-    logger.error(
-      {
-        err,
-      },
-      "[internal/presign/download GET]",
-    );
+    logger.error(formatApiError(req, err), "[internal/presign/download GET]");
     return NextResponse.json(fail("Internal server error", 500), {
       status: 500,
     });

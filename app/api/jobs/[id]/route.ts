@@ -15,7 +15,7 @@ export function extractKeyFromUrl(fileUrl: string): string {
 }
 
 export async function DELETE(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const session = await auth();
@@ -108,12 +108,7 @@ export async function DELETE(
       });
     }
 
-    logger.error(
-      {
-        err,
-      },
-      "[jobs/[id] DELETE]",
-    );
+    logger.error(formatApiError(req, err), "[jobs/[id] DELETE]");
     return Response.json(fail("Internal server error", 500), { status: 500 });
   }
 }

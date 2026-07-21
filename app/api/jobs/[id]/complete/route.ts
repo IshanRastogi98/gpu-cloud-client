@@ -6,6 +6,7 @@ import { ok, fail } from "@/types/api";
 import { extractKeyFromUrl } from "@/app/api/jobs/[id]/route";
 import { deleteFile, getPublicUrl } from "@/lib/supabase";
 import { z } from "zod";
+import { NextResponse } from "next/server";
 
 const CompleteJobSchema = z.object({
   status: z.enum(["completed", "failed"]),
@@ -19,17 +20,17 @@ export async function POST(
   // 1. Machine-to-Machine Auth (AGENT_SECRET)
   const authHeader = req.headers.get("authorization");
   if (authHeader !== `Bearer ${process.env.AGENT_SECRET}`) {
-    return Response.json(fail("Unauthorized agent", 401), { status: 401 });
+    return NextResponse.json(fail("Unauthorized agent", 401), { status: 401 });
   }
 
   const { id } = await params;
   const jobId = Number(id);
   if (isNaN(jobId))
-    return Response.json(fail("Invalid job ID", 400), { status: 400 });
+    return NextResponse.json(fail("Invalid job ID", 400), { status: 400 });
 
   const parsed = CompleteJobSchema.safeParse(await req.json());
   if (!parsed.success) {
-    return Response.json(
+    return NextResponse.json(
       fail("Validation failed", 400, parsed.error.issues[0]?.message),
       { status: 400 },
     );
@@ -47,11 +48,13 @@ export async function POST(
     const job = jobRows[0];
 
     if (!job) {
-      return Response.json(fail("Job not found", 404), { status: 404 });
+      return NextResponse.json(fail("Job not found", 404), { status: 404 });
     }
 
     if (job.status === "completed" || job.status === "failed") {
-      return Response.json(fail("Job already completed", 400), { status: 400 });
+      return NextResponse.json(fail("Job already completed", 400), {
+        status: 400,
+      });
     }
 
     const outputUrl = outputKey ? getPublicUrl(outputKey) : null;
@@ -117,41 +120,19 @@ export async function POST(
       } catch (cleanupErr) {
         // Non-fatal if cleanup fails, the job itself was marked as completed
         logger.error(
-          {
-            path:
-              typeof req !== "undefined"
-                ? req.url
-                : typeof request !== "undefined"
-                  ? request.url
-                  : undefined,
-            method:
-              typeof req !== "undefined"
-                ? req.method
-                : typeof request !== "undefined"
-                  ? request.method
-                  : undefined,
-            error_kind:
-              cleanupErr instanceof Error ? cleanupErr.name : undefined,
-            error_message:
-              cleanupErr instanceof Error
-                ? cleanupErr.message
-                : String(cleanupErr),
-            error_stack:
-              cleanupErr instanceof Error ? cleanupErr.stack : undefined,
-          },
+          formatApiError(req, cleanupErr),
           "[jobs/complete] input cleanup failed",
         );
       }
     }
 
-    return Response.json(ok(null, `Job marked as ${status}`), { status: 200 });
+    return NextResponse.json(ok(null, `Job marked as ${status}`), {
+      status: 200,
+    });
   } catch (err) {
-    logger.error(
-      {
-        err,
-      },
-      "[jobs/complete]",
-    );
-    return Response.json(fail("Internal server error", 500), { status: 500 });
+    logger.error(formatApiError(req, err), "[jobs/complete]");
+    return NextResponse.json(fail("Internal server error", 500), {
+      status: 500,
+    });
   }
 }

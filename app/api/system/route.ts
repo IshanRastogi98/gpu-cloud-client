@@ -14,10 +14,10 @@ import { NextResponse } from "next/server";
 //   return proxyToHost("/system-info");
 // }
 
-export async function GET() {
+export async function GET(req: Request) {
   const session = await auth();
   if (!session?.user)
-    return Response.json(fail("Unauthorized", 401), { status: 401 });
+    return NextResponse.json(fail("Unauthorized", 401), { status: 401 });
 
   try {
     // if (process.env.MOCK_GPU === "true") {
@@ -47,9 +47,7 @@ export async function GET() {
     });
   } catch (err) {
     logger.error(
-      {
-        err,
-      },
+      formatApiError(req, err),
       "[system/info] Failed to fetch system info",
     );
     return NextResponse.json(fail("Failed to fetch system info", 500), {

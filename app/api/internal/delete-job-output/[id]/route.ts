@@ -98,12 +98,7 @@ export async function DELETE(
 
     return Response.json(ok({ jobId: job.id }, "Job output deleted", 204));
   } catch (err) {
-    logger.error(
-      {
-        err,
-      },
-      "[jobs/delete-job-output]",
-    );
+    logger.error(formatApiError(req, err), "[jobs/delete-job-output]");
     return Response.json(fail("Internal server error", 500), { status: 500 });
   }
 }

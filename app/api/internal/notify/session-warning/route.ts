@@ -124,12 +124,7 @@ export async function POST(req: Request) {
       status: 200,
     });
   } catch (err) {
-    logger.error(
-      {
-        err,
-      },
-      "[notify/session-warning POST]",
-    );
+    logger.error(formatApiError(req, err), "[notify/session-warning POST]");
     return NextResponse.json(fail("Internal server error", 500), {
       status: 500,
     });

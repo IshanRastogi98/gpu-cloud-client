@@ -29,12 +29,7 @@ export async function POST(req: Request) {
 
     return Response.json(ok(null, "Heartbeat received"), { status: 200 });
   } catch (err) {
-    logger.error(
-      {
-        err,
-      },
-      "[host/heartbeat]",
-    );
+    logger.error(formatApiError(req, err), "[host/heartbeat]");
     return Response.json(fail("Internal server error", 500), { status: 500 });
   }
 }

@@ -40,12 +40,7 @@ export async function GET(req: Request) {
       { status: 200 },
     );
   } catch (error) {
-    logger.error(
-      {
-        err,
-      },
-      "[internal/presign/url]",
-    );
+    logger.error(formatApiError(req, error), "[internal/presign/url]");
     return NextResponse.json(fail("Internal server error", 500), {
       status: 500,
     });

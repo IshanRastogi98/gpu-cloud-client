@@ -4,7 +4,7 @@ import { getWorkspaceDownloadUrl, getResultDownloadUrl } from "@/lib/supabase";
 import { ok, fail } from "@/types/api";
 
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ key: string[] }> },
 ) {
   const session = await auth();
@@ -46,12 +46,7 @@ export async function GET(
       status: 200,
     });
   } catch (err) {
-    logger.error(
-      {
-        err,
-      },
-      "[storage/files/download]",
-    );
+    logger.error(formatApiError(req, err), "[storage/files/download]");
     return Response.json(fail("Internal server error", 500), { status: 500 });
   }
 }

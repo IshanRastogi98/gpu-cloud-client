@@ -32,12 +32,7 @@ export async function POST(req: Request) {
       status: 200,
     });
   } catch (err) {
-    logger.error(
-      {
-        err,
-      },
-      "[verify]",
-    );
+    logger.error(formatApiError(req, err), "[verify]");
     return NextResponse.json(fail("Internal server error", 500), {
       status: 500,
     });

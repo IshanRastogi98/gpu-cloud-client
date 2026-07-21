@@ -8,10 +8,10 @@ import { NextResponse } from "next/server";
 
 const HOURLY_RATE_PAISE = 2500;
 
-export async function GET() {
+export async function GET(req: Request) {
   const session = await auth();
   if (!session?.user?.email)
-    return Response.json(fail("Unauthorized", 401), { status: 401 });
+    return NextResponse.json(fail("Unauthorized", 401), { status: 401 });
 
   try {
     const list = await db
@@ -46,12 +46,7 @@ export async function GET() {
 
     return NextResponse.json(ok(mapped, "Fetched containers"), { status: 200 });
   } catch (err) {
-    logger.error(
-      {
-        err,
-      },
-      "[containers/GET]",
-    );
+    logger.error(formatApiError(req, err), "[containers/GET]");
     return NextResponse.json(fail("Internal server error", 500), {
       status: 500,
     });

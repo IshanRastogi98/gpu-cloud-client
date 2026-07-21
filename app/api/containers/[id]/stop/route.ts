@@ -90,12 +90,7 @@ export async function POST(
 
     return Response.json(ok(null, "Container stopped", 200), { status: 200 });
   } catch (err) {
-    logger.error(
-      {
-        err,
-      },
-      "[containers/stop]",
-    );
+    logger.error(formatApiError(req, err), "[containers/stop]");
     return Response.json(fail("Internal server error", 500), { status: 500 });
   }
 }

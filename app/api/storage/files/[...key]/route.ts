@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { NextResponse } from "next/server";
 
 export async function DELETE(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ key: string[] }> },
 ) {
   const session = await auth();
@@ -98,12 +98,7 @@ export async function DELETE(
     );
     return NextResponse.json(ok(null, "File deleted"), { status: 200 });
   } catch (err) {
-    logger.error(
-      {
-        err,
-      },
-      "[storage/files DELETE]",
-    );
+    logger.error(formatApiError(req, err), "[storage/files DELETE]");
     return NextResponse.json(fail("Internal server error", 500), {
       status: 500,
     });

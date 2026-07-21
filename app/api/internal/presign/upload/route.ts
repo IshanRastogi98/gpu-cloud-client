@@ -92,12 +92,7 @@ export async function POST(req: Request) {
       { status: 201 },
     );
   } catch (err) {
-    logger.error(
-      {
-        err,
-      },
-      "[internal/presign/upload GET]",
-    );
+    logger.error(formatApiError(req, err), "[internal/presign/upload GET]");
     return NextResponse.json(fail("Internal server error", 500), {
       status: 500,
     });

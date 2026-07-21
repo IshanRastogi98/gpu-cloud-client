@@ -36,7 +36,7 @@
 //     )
 //   } catch (err) {
 //     logger.error({
-      err}, '[signup]')
+// err}, '[signup]')
 //     return Response.json(fail('Internal server error', 500), { status: 500 })
 //   }
 // }

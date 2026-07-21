@@ -7,7 +7,7 @@ import { ok, fail } from "@/types/api";
 import type { Job } from "@/types/job";
 
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ email: string }> },
 ) {
   const session = await auth();
@@ -53,12 +53,7 @@ export async function GET(
 
     return Response.json(ok(data, "Jobs fetched"), { status: 200 });
   } catch (err) {
-    logger.error(
-      {
-        err,
-      },
-      "[jobs/[email]]",
-    );
+    logger.error(formatApiError(req, err), "[jobs/[email]]");
     return Response.json(fail("Internal server error", 500), { status: 500 });
   }
 }

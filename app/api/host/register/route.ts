@@ -25,24 +25,17 @@ export async function POST(req: Request) {
 
     // Mark all existing nodes offline first, then upsert this one
     await db.update(hostNodes).set({ status: "offline" });
-    await db
-      .insert(hostNodes)
-      .values({
-        tunnelUrl,
-        gpuName,
-        vramMb,
-        status: "online",
-        lastSeen: new Date(),
-      });
+    await db.insert(hostNodes).values({
+      tunnelUrl,
+      gpuName,
+      vramMb,
+      status: "online",
+      lastSeen: new Date(),
+    });
 
     return Response.json(ok(null, "Host registered"), { status: 200 });
   } catch (err) {
-    logger.error(
-      {
-        err,
-      },
-      "[host/register]",
-    );
+    logger.error(formatApiError(req, err), "[host/register]");
     return Response.json(fail("Internal server error", 500), { status: 500 });
   }
 }

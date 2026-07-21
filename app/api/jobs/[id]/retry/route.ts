@@ -104,12 +104,7 @@ export async function POST(
       status: 200,
     });
   } catch (err) {
-    logger.error(
-      {
-        err,
-      },
-      "[jobs/retry]",
-    );
+    logger.error(formatApiError(req, err), "[jobs/retry]");
     return Response.json(fail("Internal server error", 500), { status: 500 });
   }
 }
