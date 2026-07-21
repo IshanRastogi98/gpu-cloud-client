@@ -119,7 +119,7 @@ export function ContainerCard({
               <DollarSign className="w-3.5 h-3.5" /> Cost
             </div>
             <div className="text-white font-medium">
-              ${container.cost.toFixed(2)}
+              Rs. {(container.cost / 100).toFixed(2)}
             </div>
           </div>
           <div className="space-y-1">

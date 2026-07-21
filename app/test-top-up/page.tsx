@@ -1,24 +1,39 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { toast } from "sonner";
 import { topUpBalance } from "./actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Wallet, MinusCircle, PlusCircle } from "lucide-react";
+import { notFound } from "next/navigation";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { WalletTransactionTable } from "@/components/billing/WalletTransactionTable";
+import { ApiResponse, WalletTransaction } from "@/types";
+import { useSession } from "next-auth/react";
+import axios from "axios";
 
 export default function TestTopUpPage() {
+  if (process.env.NODE_ENV !== "development") notFound();
+
+  const { data: session } = useSession();
+  if (!session?.user) notFound();
+  const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loadingTransactions, setLoadingTransactions] = useState(true);
+
   const [loading, setLoading] = useState(false);
   const [customTopUp, setCustomTopUp] = useState("");
   const [customConsume, setCustomConsume] = useState("");
 
-  const handleAction = async (amountCents: number) => {
+  const handleAction = async (amountPaise: number) => {
     setLoading(true);
     try {
-      await topUpBalance(amountCents);
+      await topUpBalance(amountPaise);
       toast.success(
-        `Successfully ${amountCents > 0 ? "added" : "consumed"} ${Math.abs(amountCents)} cents`,
+        `Successfully ${amountPaise > 0 ? "added" : "consumed"} ${Math.abs(amountPaise)} paise (₹${(Math.abs(amountPaise) / 100).toFixed(0)})`,
       );
     } catch (error: any) {
       toast.error(error.message || "Action failed");
@@ -29,17 +44,46 @@ export default function TestTopUpPage() {
 
   const handleCustomTopUp = () => {
     const val = parseInt(customTopUp, 10);
-    if (isNaN(val) || val <= 0) return toast.error("Enter a valid positive number");
+    if (isNaN(val) || val <= 0)
+      return toast.error("Enter a valid positive number");
     handleAction(val);
     setCustomTopUp("");
   };
 
   const handleCustomConsume = () => {
     const val = parseInt(customConsume, 10);
-    if (isNaN(val) || val <= 0) return toast.error("Enter a valid positive number");
+    if (isNaN(val) || val <= 0)
+      return toast.error("Enter a valid positive number");
     handleAction(-val);
     setCustomConsume("");
   };
+
+  const fetchTransactions = useCallback(
+    async (pageNum: number) => {
+      if (!session?.user?.email) return;
+      try {
+        setLoadingTransactions(true);
+        const res = await axios.get<
+          ApiResponse<{
+            transactions: WalletTransaction[];
+            pagination: { totalPages: number };
+          }>
+        >(`/api/user/transactions?page=${pageNum}`);
+
+        setTransactions(res.data.data?.transactions ?? []);
+        setTotalPages(res.data.data?.pagination?.totalPages ?? 1);
+      } catch (err: any) {
+        toast.error("Failed to fetch transactions page");
+      } finally {
+        setLoadingTransactions(false);
+      }
+    },
+    [session?.user?.email],
+  );
+
+  useEffect(() => {
+    fetchTransactions(page);
+  }, [page, fetchTransactions]);
 
   return (
     <div className="container max-w-4xl py-12">
@@ -59,12 +103,12 @@ export default function TestTopUpPage() {
           <CardHeader>
             <CardTitle className="text-green-400 flex items-center gap-2">
               <PlusCircle className="w-5 h-5" />
-              Add Credits (Cents)
+              Add Credits (Paise)
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="flex gap-4 flex-wrap">
-              {[5, 50, 100].map((val) => (
+              {[500, 2500, 5000].map((val) => (
                 <Button
                   key={`add-${val}`}
                   variant="outline"
@@ -72,7 +116,7 @@ export default function TestTopUpPage() {
                   onClick={() => handleAction(val)}
                   className="border-green-500/50 text-green-400 hover:bg-green-500/10 hover:text-green-300"
                 >
-                  +{val}
+                  +₹{val / 100}
                 </Button>
               ))}
             </div>
@@ -80,7 +124,7 @@ export default function TestTopUpPage() {
             <div className="flex gap-2">
               <Input
                 type="number"
-                placeholder="Custom amount (cents)..."
+                placeholder="Custom amount (paise)..."
                 value={customTopUp}
                 onChange={(e) => setCustomTopUp(e.target.value)}
                 className="bg-white/5 border-white/10"
@@ -101,12 +145,12 @@ export default function TestTopUpPage() {
           <CardHeader>
             <CardTitle className="text-red-400 flex items-center gap-2">
               <MinusCircle className="w-5 h-5" />
-              Consume Credits (Cents)
+              Consume Credits (Paise)
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="flex gap-4 flex-wrap">
-              {[5, 50, 100].map((val) => (
+              {[500, 2500, 5000].map((val) => (
                 <Button
                   key={`sub-${val}`}
                   variant="outline"
@@ -114,7 +158,7 @@ export default function TestTopUpPage() {
                   onClick={() => handleAction(-val)}
                   className="border-red-500/50 text-red-400 hover:bg-red-500/10 hover:text-red-300"
                 >
-                  -{val}
+                  -₹{val / 100}
                 </Button>
               ))}
             </div>
@@ -122,7 +166,7 @@ export default function TestTopUpPage() {
             <div className="flex gap-2">
               <Input
                 type="number"
-                placeholder="Custom amount (cents)..."
+                placeholder="Custom amount (paise)..."
                 value={customConsume}
                 onChange={(e) => setCustomConsume(e.target.value)}
                 className="bg-white/5 border-white/10"
@@ -138,6 +182,26 @@ export default function TestTopUpPage() {
           </CardContent>
         </Card>
       </div>
+      <Tabs defaultValue="transactions" className="w-full">
+        <TabsList className="grid w-full md:w-[400px] grid-cols-2 bg-white/5 border border-white/10 p-1 rounded-xl">
+          <TabsTrigger
+            value="transactions"
+            className="rounded-lg data-[state=active]:bg-violet-600 data-[state=active]:text-white"
+          >
+            Transactions
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="transactions" className="mt-6">
+          <WalletTransactionTable
+            transactions={transactions}
+            loading={loadingTransactions}
+            page={page}
+            totalPages={totalPages}
+            onPageChange={setPage}
+          />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

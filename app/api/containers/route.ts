@@ -6,6 +6,8 @@ import { ok, fail } from "@/types/api";
 import { eq, desc } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
+const HOURLY_RATE_PAISE = 2500;
+
 export async function GET() {
   const session = await auth();
   if (!session?.user?.email)
@@ -35,7 +37,7 @@ export async function GET() {
         warningSent: c.warningSent,
         hoursUsed,
         gpu: "NVIDIA RTX 4090", // Standard spec for this phase
-        cost: hoursUsed * 0.5, // Display fake cost
+        cost: hoursUsed * HOURLY_RATE_PAISE,
         containerName: c.containerId
           ? `gpu-node-${c.containerId.substring(0, 8)}`
           : `Instance #${c.id}`,

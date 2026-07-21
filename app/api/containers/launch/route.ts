@@ -42,9 +42,9 @@ export async function POST(req: Request) {
     if (!userResult.length)
       return Response.json(fail("User not found", 404), { status: 404 });
 
-    // §5C: Launch guard — minimum $0.50 balance
-    const MINIMUM_BALANCE_CENTS = 50;
-    if ((userResult[0].creditsBalanceCents ?? 0) < MINIMUM_BALANCE_CENTS) {
+    // §5C: Launch guard — minimum ₹50 balance (5000 paise = 2hr minimum viable session)
+    const MINIMUM_BALANCE_PAISE = 5000;
+    if ((userResult[0].creditsBalancePaise ?? 0) < MINIMUM_BALANCE_PAISE) {
       return Response.json(
         fail("Insufficient credits — please top up before launching", 402),
         { status: 402 },

@@ -29,32 +29,33 @@ export function LaunchModal({
 }) {
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);
-  const [balanceCents, setBalanceCents] = useState<number | null>(null);
+  const [balancePaise, setBalancePaise] = useState<number | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setFetching(true);
       axios
-        .get<ApiResponse<{ creditsBalanceCents: number }>>("/api/user/balance")
+        .get<ApiResponse<{ creditsBalancePaise: number }>>("/api/user/balance")
         .then((res) => {
           if (res.data?.success && res.data.data) {
-            setBalanceCents(res.data.data.creditsBalanceCents);
+            setBalancePaise(res.data.data.creditsBalancePaise);
           }
         })
         .catch((err) =>
           logger.error({ err }, "[LaunchModal] Failed to fetch balance"),
         );
     } else {
-      setBalanceCents(null);
+      setBalancePaise(null);
     }
     setFetching(false);
   }, [isOpen]);
 
   const SESSION_CAP_MINUTES = 240;
-  const HOURLY_RATE_CENTS = gpu ? gpu.price * 100 : 25;
+  // gpu.price is in paise only
+  const HOURLY_RATE_PAISE = gpu ? gpu.price : 2500;
   const balanceMinutes =
-    balanceCents !== null
-      ? Math.floor((balanceCents / HOURLY_RATE_CENTS) * 60)
+    balancePaise !== null
+      ? Math.floor((balancePaise / HOURLY_RATE_PAISE) * 60)
       : null;
   const maxPermissibleMinutes =
     balanceMinutes !== null
@@ -103,7 +104,9 @@ export function LaunchModal({
           <DialogTitle>Launch {gpu?.name} Container</DialogTitle>
           <DialogDescription className="text-white/50">
             You will be billed{" "}
-            <strong className="text-white">${gpu?.price.toFixed(2)}/hr</strong>{" "}
+            <strong className="text-white">
+              Rs. {((gpu?.price ?? 2500) / 100).toFixed(2)}/hr
+            </strong>{" "}
             for this instance while it is running.
           </DialogDescription>
         </DialogHeader>

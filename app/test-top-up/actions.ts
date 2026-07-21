@@ -2,38 +2,43 @@
 
 import { auth } from "@/app/api/auth/[...nextauth]/route";
 import { db } from "@/lib/db";
-import { users, walletTransactions, invoices, containers, containerHistory } from "@/drizzle/schema";
+import {
+  users,
+  walletTransactions,
+  invoices,
+  containers,
+  containerHistory,
+} from "@/drizzle/schema";
 import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
-export async function topUpBalance(amountCents: number) {
+export async function topUpBalance(amountPaise: number) {
   const session = await auth();
   if (!session?.user?.email) throw new Error("Unauthorized");
   const email = session.user.email;
 
-  if (amountCents === 0) return { success: true };
+  if (amountPaise === 0) return { success: true };
 
   try {
-    if (amountCents > 0) {
+    if (amountPaise > 0) {
       // TOP-UP
       await db
         .update(users)
         .set({
-          creditsBalanceCents: sql`${users.creditsBalanceCents} + ${amountCents}`,
+          creditsBalancePaise: sql`${users.creditsBalancePaise} + ${amountPaise}`,
         })
         .where(eq(users.email, email));
 
       await db.insert(walletTransactions).values({
         email,
         type: "topup",
-        amountCents,
+        amountPaise,
       });
     } else {
-      // CONSUME (amountCents is negative) - Mimicking closeOutContainer mech
-      const billAmountCents = Math.abs(amountCents);
-      const billAmount = billAmountCents / 100;
-      const hourlyRate = 0.25;
-      const elapsedHours = billAmount / hourlyRate;
+      // CONSUME (amountPaise is negative) - Mimicking closeOutContainer mech
+      const billAmountPaise = Math.abs(amountPaise);
+      const hourlyRatePaise = 2500; // ₹25/hr
+      const elapsedHours = billAmountPaise / hourlyRatePaise;
       const elapsedMinutes = Math.max(1, Math.round(elapsedHours * 60));
       const gpuName = "default";
       const finalStatus = "stopped";
@@ -44,8 +49,8 @@ export async function topUpBalance(amountCents: number) {
         .insert(containers)
         .values({
           email,
-          hostId: 1, 
-          gpuId: "0", 
+          hostId: 1,
+          gpuId: "0",
           status: "running",
           containerId: `test-consume-${Date.now()}`,
           startedAt: new Date(Date.now() - elapsedMinutes * 60000),
@@ -76,46 +81,42 @@ export async function topUpBalance(amountCents: number) {
             containerName: row.containerId ?? `db-${row.id}`,
             gpu: gpuName,
             usageHours: elapsedHours,
-            hourlyRate: hourlyRate,
-            billAmount: billAmount,
+            hourlyRate: hourlyRatePaise / 100, // stored as decimal for display
+            billAmount: billAmountPaise / 100, // stored as decimal for display
             status: "unpaid",
           })
           .returning({ id: invoices.id });
-          
+
         invoiceId = invoiceResult.id;
 
         await db
           .update(users)
           .set({
-            creditsBalanceCents: sql`${users.creditsBalanceCents} - ${billAmountCents}`,
+            creditsBalancePaise: sql`${users.creditsBalancePaise} - ${billAmountPaise}`,
           })
           .where(eq(users.email, email));
 
-        await db
-          .insert(walletTransactions)
-          .values({
-            email: row.email,
-            type: "debit",
-            amountCents: -billAmountCents,
-            relatedInvoiceId: invoiceId,
-          });
+        await db.insert(walletTransactions).values({
+          email: row.email,
+          type: "debit",
+          amountPaise: -billAmountPaise,
+          relatedInvoiceId: invoiceId,
+        });
       }
 
       // Every terminal container gets a history row, regardless of caller or billability
-      await db
-        .insert(containerHistory)
-        .values({
-          email: row.email,
-          containerId: row.id,
-          containerName: row.containerId ?? `db-${row.id}`,
-          gpu: gpuName,
-          totalHours: elapsedHours,
-          totalBill: billAmount,
-        });
+      await db.insert(containerHistory).values({
+        email: row.email,
+        containerId: row.id,
+        containerName: row.containerId ?? `db-${row.id}`,
+        gpu: gpuName,
+        totalHours: elapsedHours,
+        totalBill: billAmountPaise,
+      });
     }
 
     revalidatePath("/test-top-up");
-    revalidatePath("/billing"); 
+    revalidatePath("/billing");
     return { success: true };
   } catch (error) {
     console.error("Test top-up failed:", error);

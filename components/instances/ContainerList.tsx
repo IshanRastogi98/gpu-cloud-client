@@ -17,7 +17,10 @@ export function ContainerList({
     return (
       <div className="space-y-4">
         {[1, 2].map((i) => (
-          <Skeleton key={i} className="h-32 w-full rounded-xl bg-white/5" />
+          <Skeleton
+            key={`${i}`}
+            className="h-32 w-full rounded-xl bg-white/5"
+          />
         ))}
       </div>
     );
@@ -35,7 +38,7 @@ export function ContainerList({
     <div className="space-y-4">
       {containers.map((container) => (
         <ContainerCard
-          key={container.containerName}
+          key={container.containerId ?? container.id?.toString()}
           container={container}
           onActionComplete={onRefresh}
         />

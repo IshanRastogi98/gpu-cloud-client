@@ -37,7 +37,7 @@ export function GpuCard({
         <div className="flex items-center gap-3 text-white/70">
           <DollarSign className="w-5 h-5 text-green-400" />
           <span className="font-medium text-lg text-white">
-            ${gpu.price.toFixed(2)}{" "}
+            Rs. {gpu.price / 100}{" "}
             <span className="text-sm text-white/50 font-normal">/ hr</span>
           </span>
         </div>

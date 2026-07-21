@@ -13,7 +13,7 @@ const BodySchema = z.object({
 });
 
 const SESSION_CAP_MINUTES = 240;
-const HOURLY_RATE_CENTS = 25;
+const HOURLY_RATE_PAISE = 2500; // ₹25/hr in paise; must match reconciler.service.ts
 
 export async function POST(req: Request) {
   try {
@@ -73,7 +73,7 @@ export async function POST(req: Request) {
     const [user] = await db
       .select({
         name: users.name,
-        creditsBalanceCents: users.creditsBalanceCents,
+        creditsBalancePaise: users.creditsBalancePaise,
       })
       .from(users)
       .where(eq(users.email, row.email))
@@ -93,7 +93,7 @@ export async function POST(req: Request) {
       (Date.now() - new Date(row.startedAt!).getTime()) / 60000,
     );
     const balanceMinutes = Math.floor(
-      (user.creditsBalanceCents! / HOURLY_RATE_CENTS) * 60,
+      (user.creditsBalancePaise! / HOURLY_RATE_PAISE) * 60,
     );
     const remainingByBalance = balanceMinutes - elapsedMinutes;
     const remainingByCap = SESSION_CAP_MINUTES - elapsedMinutes;

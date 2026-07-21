@@ -11,7 +11,7 @@ export async function GET(req: Request) {
 
   try {
     const userResult = await db
-      .select({ creditsBalanceCents: users.creditsBalanceCents })
+      .select({ creditsBalancePaise: users.creditsBalancePaise })
       .from(users)
       .where(eq(users.email, session.user.email))
       .limit(1);
@@ -21,7 +21,7 @@ export async function GET(req: Request) {
 
     return Response.json(
       ok(
-        { creditsBalanceCents: Number(userResult[0].creditsBalanceCents) },
+        { creditsBalancePaise: Number(userResult[0].creditsBalancePaise) },
         "Balance fetched",
         200,
       ),

@@ -11,7 +11,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm"; //->not raw sql but sql template tags
 
-const tz = { withTimezone: true } as const; // shorthand — every timestamp uses this
+const tz = { withTimezone: true } as const; // shorthand - every timestamp uses this
 
 export const users = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -24,7 +24,7 @@ export const users = pgTable("users", {
   verifyCodeExpiry: timestamp("verify_code_expiry", tz),
   createdAt: timestamp("created_at", tz).defaultNow(),
   usedComputeMinutes: integer("used_compute_minutes").default(0),
-  creditsBalanceCents: integer("credits_balance_cents").default(0), // store cents, never float dollars
+  creditsBalancePaise: integer("credits_balance_paise").default(0), // INR paise; 2500p = ₹25 = 1hr GPU time
 });
 
 export const hostNodes = pgTable("host_nodes", {
@@ -117,18 +117,18 @@ export const walletTransactions = pgTable(
   {
     id: serial("id").primaryKey(),
     email: text("email").notNull(),
-    type: text("type").notNull(), // 'topup' | 'debit' | 'refund'
-    amountCents: integer("amount_cents").notNull(), // positive for topup/refund, negative for debit
+    type: text("type").notNull(), // 'pending' | 'topup' | 'debit' | 'refund' | 'failed'
+    amountPaise: integer("amount_paise").notNull(), // INR paise; positive for topup/refund, negative for debit
     relatedInvoiceId: integer("related_invoice_id").references(
       () => invoices.id,
     ),
-    razorpayOrderId: text("razorpay_order_id"), // NEW — set at order creation, before payment completes
-    razorpayPaymentId: text("razorpay_payment_id"), // NEW — set from the webhook; the idempotency key for retried deliveries
+    razorpayOrderId: text("razorpay_order_id"), // NEW - set at order creation, before payment completes
+    razorpayPaymentId: text("razorpay_payment_id"), // NEW - set from the webhook; the idempotency key for retried deliveries
     createdAt: timestamp("created_at", tz).defaultNow(),
   },
   (table) => [
     uniqueIndex("unique_razorpay_payment_id")
       .on(table.razorpayPaymentId)
-      .where(sql`${table.razorpayPaymentId} IS NOT NULL`), // debit/refund rows have no payment id — partial index skips them
+      .where(sql`${table.razorpayPaymentId} IS NOT NULL`), // debit/refund rows have no payment id - partial index skips them
   ],
 );
