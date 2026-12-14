@@ -44,12 +44,35 @@ export function clearMemoryRateLimits(): void {
   memoryBuckets.clear();
 }
 
+export function isRedisConfigured(): boolean {
+  return Boolean(
+    process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN,
+  );
+}
+
+export function assertRedisConfiguredInProd(): void {
+  if (process.env.NODE_ENV === "production" && !isRedisConfigured()) {
+    throw new Error(
+      "FATAL: UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN must be configured in production.",
+    );
+  }
+}
+
 export async function safeRateLimit(
   key: string,
   limit: number,
   windowSeconds: number,
 ): Promise<boolean> {
   if (!redis) {
+    if (process.env.STRICT_REDIS === "true") {
+      throw new Error("Redis is required when STRICT_REDIS=true");
+    }
+    if (process.env.NODE_ENV === "production") {
+      logger.warn(
+        { key },
+        "[redis] UPSTASH_REDIS_REST_* missing in production; falling back to per-instance memory",
+      );
+    }
     return localFallbackLimit(key, limit, windowSeconds);
   }
 

@@ -35,9 +35,12 @@ export async function POST(req: Request) {
     const signature = req.headers.get("x-razorpay-signature");
 
     if (!verifyRazorpaySignature(rawBody, signature)) {
-      const clientIp = (req.headers.get("x-forwarded-for") ?? "unknown")
-        .split(",")[0]
-        .trim();
+      const rawClientIp =
+        req.headers.get("x-vercel-forwarded-for") ??
+        req.headers.get("x-real-ip") ??
+        req.headers.get("x-forwarded-for") ??
+        "unknown";
+      const clientIp = rawClientIp.split(",")[0].trim() || "unknown";
       const allowed = await safeRateLimit(
         `rate:webhook-probe:${clientIp}`,
         10,

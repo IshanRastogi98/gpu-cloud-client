@@ -184,13 +184,6 @@ export async function verifyHostTokenWithNonce(
     .onConflictDoNothing({ target: usedJtis.jti })
     .returning({ jti: usedJtis.jti });
 
-  // Opportunistic cleanup of expired nonces so used_jtis stays bounded without a separate cron
-  if (Math.random() < 0.05) {
-    db.delete(usedJtis)
-      .where(sql`${usedJtis.expiresAt} < NOW()`)
-      .catch(() => {});
-  }
-
   return inserted.length > 0;
 }
 

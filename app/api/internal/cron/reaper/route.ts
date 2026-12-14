@@ -17,8 +17,16 @@ export async function GET(req: Request) {
 
   let containersCleaned = 0;
   let emergencyStopped = 0;
+  let prunedNonces = 0;
 
   try {
+    // 0. Prune expired M2M JWT nonces with a 15-minute clock-skew buffer
+    const nonceResult = await db.execute(sql`
+      DELETE FROM used_jtis
+      WHERE expires_at < NOW() - INTERVAL '15 minutes';
+    `);
+    prunedNonces = nonceResult.rowCount ?? 0;
+
     // 1. Emergency closeout for containers stuck in 'stopping' past 180s (F12)
     const threeMinutesAgo = new Date(Date.now() - 180_000);
     const stuckStopping = await db
@@ -93,6 +101,7 @@ export async function GET(req: Request) {
           {
             containersCleaned,
             emergencyStopped,
+            prunedNonces,
             walletReconciled: 0,
             walletFailed: 0,
           },
@@ -120,18 +129,50 @@ export async function GET(req: Request) {
         const order = await razorpay.orders.fetch(txn.razorpayOrderId);
 
         if (order.status === "paid") {
+          if (order.currency !== "INR" || Number(order.amount) !== txn.amountPaise) {
+            logger.error(
+              {
+                orderId: txn.razorpayOrderId,
+                expectedAmount: txn.amountPaise,
+                orderAmount: order.amount,
+                currency: order.currency,
+              },
+              "[cron/reaper] Order currency/amount mismatch — skipping credit",
+            );
+            continue;
+          }
+
           const paymentsRes = await razorpay.orders.fetchPayments(
             txn.razorpayOrderId,
           );
           const payments = (
             paymentsRes as unknown as {
-              items: Array<{ id: string; status: string; amount: number }>;
+              items: Array<{
+                id: string;
+                status: string;
+                amount: number;
+                currency?: string;
+                order_id?: string;
+              }>;
             }
           ).items;
-          const captured = payments?.find((p) => p.status === "captured");
+          const captured = payments?.find(
+            (p) =>
+              p.status === "captured" &&
+              p.amount === txn.amountPaise &&
+              (!p.currency || p.currency === "INR") &&
+              (!p.order_id || p.order_id === txn.razorpayOrderId),
+          );
 
-          if (!captured) continue;
+          if (!captured) {
+            logger.warn(
+              { orderId: txn.razorpayOrderId },
+              "[cron/reaper] Order paid but no matching captured INR payment entity — skipping",
+            );
+            continue;
+          }
 
+          const creditAmount = captured.amount;
           const result = await db.execute<{
             claimed_count: string;
             credited_count: string;
@@ -139,7 +180,7 @@ export async function GET(req: Request) {
             WITH claimed AS (
               UPDATE wallet_transactions
               SET type = 'topup',
-                  amount_paise = ${order.amount},
+                  amount_paise = ${creditAmount},
                   razorpay_payment_id = ${captured.id}
               WHERE id = ${txn.id}
                 AND razorpay_payment_id IS NULL
@@ -148,11 +189,19 @@ export async function GET(req: Request) {
             credited AS (
               UPDATE users u
               SET
-                credits_balance_paise = COALESCE(u.credits_balance_paise, 0) + GREATEST(0, ${order.amount} - u.debt_paise),
-                debt_paise = GREATEST(0, u.debt_paise - ${order.amount})
+                credits_balance_paise = COALESCE(u.credits_balance_paise, 0) + GREATEST(0, ${creditAmount} - u.debt_paise),
+                debt_paise = GREATEST(0, u.debt_paise - ${creditAmount})
               FROM claimed c
               WHERE u.email = c.email
-              RETURNING u.email
+              RETURNING u.email, u.debt_paise
+            ),
+            settled_invoices AS (
+              UPDATE invoices i
+              SET status = 'paid', paid_at = NOW()
+              FROM credited cr
+              WHERE i.email = cr.email
+                AND cr.debt_paise = 0
+                AND i.status = 'unpaid'
             )
             SELECT
               (SELECT count(*) FROM claimed) AS claimed_count,
@@ -183,6 +232,7 @@ export async function GET(req: Request) {
         {
           containersCleaned,
           emergencyStopped,
+          prunedNonces,
           walletReconciled: recovered,
           walletFailed: failed,
         },
