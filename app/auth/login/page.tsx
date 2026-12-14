@@ -36,7 +36,10 @@ function LoginContent() {
 
     setLoading(false);
 
-    if (res?.error === "EMAIL_NOT_VERIFIED") {
+    if (
+      res?.code === "EMAIL_NOT_VERIFIED" ||
+      res?.error === "EMAIL_NOT_VERIFIED"
+    ) {
       setError("Please verify your email. Check your inbox for the code.");
       return;
     }

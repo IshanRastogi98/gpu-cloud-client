@@ -19,9 +19,7 @@ export function JobsPage() {
   const fetchJobs = async () => {
     if (!session?.user?.email) return;
     try {
-      const res = await axios.get<ApiResponse<Job[]>>(
-        `/api/jobs/user/${encodeURIComponent(session.user.email)}`,
-      );
+      const res = await axios.get<ApiResponse<Job[]>>(`/api/jobs/my`);
       if (res.data?.success) {
         setJobs(res.data.data ?? []);
       } else {

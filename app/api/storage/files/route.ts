@@ -1,7 +1,8 @@
+import { NextResponse } from "next/server";
 import { logger, formatApiError } from "@/lib/logger";
 import { auth } from "@/app/api/auth/[...nextauth]/route";
 import { db } from "@/lib/db";
-import { storageUsage } from "@/drizzle/schema";
+import { jobs, storageUsage } from "@/drizzle/schema";
 import { eq } from "drizzle-orm";
 import {
   supabase,
@@ -9,6 +10,7 @@ import {
   RESULTS_BUCKET,
   GENERAL_BUCKET,
 } from "@/lib/supabase";
+import { getUserByEmail } from "@/lib/user";
 import { ok, fail } from "@/types/api";
 import type { StorageFile, StorageUsage, BucketStorage } from "@/types/storage";
 
@@ -16,15 +18,47 @@ const UPLOADS_LIMIT_MB = Number(process.env.MAX_STORAGE_MB) || 36;
 const RESULTS_LIMIT_MB = Number(process.env.MAX_RESULTS_MB) || 50;
 const GENERAL_LIMIT_MB = Number(process.env.MAX_GENERAL_MB) || 5;
 
+async function listNestedPrefix(
+  bucketName: string,
+  basePrefix: string,
+): Promise<StorageFile[]> {
+  const { data: folders } = await supabase.storage
+    .from(bucketName)
+    .list(basePrefix, { limit: 100 });
+  const folderNames = (folders ?? [])
+    .filter((f) => f.name !== ".emptyFolderPlaceholder")
+    .map((f) => f.name);
+
+  const nestedArrays = await Promise.all(
+    folderNames.map(async (folder) => {
+      const { data: objects, error } = await supabase.storage
+        .from(bucketName)
+        .list(`${basePrefix}/${folder}`, { limit: 100 });
+      if (error) return [];
+      return (objects ?? [])
+        .filter((f) => f.name !== ".emptyFolderPlaceholder")
+        .map((obj) => ({
+          name: obj.name,
+          key: `${basePrefix}/${folder}/${obj.name}`,
+          size: obj.metadata?.size ?? 0,
+          uploadedAt: obj.created_at ?? new Date().toISOString(),
+        }));
+    }),
+  );
+
+  return nestedArrays.flat();
+}
+
 export async function GET(req: Request) {
   const session = await auth();
-  if (!session?.user?.email)
-    return Response.json(fail("Unauthorized", 401), { status: 401 });
+  if (!session?.user?.email) {
+    return NextResponse.json(fail("Unauthorized", 401), { status: 401 });
+  }
 
-  const email = session.user.email;
+  const email = session.user.email.toLowerCase().trim();
+  const userId = session.user.id || (await getUserByEmail(email))?.id;
 
   try {
-    const { jobs } = await import("@/drizzle/schema");
     const userJobs = await db
       .select({
         id: jobs.id,
@@ -36,25 +70,17 @@ export async function GET(req: Request) {
       .from(jobs)
       .where(eq(jobs.email, email));
 
-    // --- UPLOADS BUCKET ---
-    const { data: uploadFolders } = await supabase.storage
-      .from(UPLOADS_BUCKET)
-      .list(`uploads/${email}`, { limit: 100 });
-    const uploadFilePromises = (uploadFolders ?? []).map(async (folder) => {
-      const { data: objects } = await supabase.storage
-        .from(UPLOADS_BUCKET)
-        .list(`uploads/${email}/${folder.name}`, { limit: 100 });
-      return (objects ?? []).map((obj) => ({
-        name: obj.name,
-        key: `uploads/${email}/${folder.name}/${obj.name}`,
-        size: obj.metadata?.size ?? 0,
-        uploadedAt: obj.created_at ?? new Date().toISOString(),
-      }));
-    });
-    const uploadsArrays = await Promise.all(uploadFilePromises);
-    const uploadsFiles: StorageFile[] = uploadsArrays
-      .flat()
-      .filter((f) => f.name !== ".emptyFolderPlaceholder");
+    const uploadPrefixes = Array.from(
+      new Set([
+        ...(userId ? [`uploads/${userId}`] : []),
+        `uploads/${email}`,
+      ]),
+    );
+    const uploadsFiles = (
+      await Promise.all(
+        uploadPrefixes.map((p) => listNestedPrefix(UPLOADS_BUCKET, p)),
+      )
+    ).flat();
 
     uploadsFiles.forEach((file) => {
       const matchingJob = userJobs.find(
@@ -76,12 +102,11 @@ export async function GET(req: Request) {
       resultsUsedBytes: 0,
       generalUsedBytes: 0,
     };
-    const uploadsUsedMb = (dbUsage.uploadsUsedBytes ?? 0) / (1024 * 1024);
 
     const uploadsBucket: BucketStorage = {
       bucketName: "Uploads",
       bucketId: "uploads",
-      usedMb: uploadsUsedMb,
+      usedMb: (dbUsage.uploadsUsedBytes ?? 0) / (1024 * 1024),
       limitMb: UPLOADS_LIMIT_MB,
       files: uploadsFiles.sort(
         (a, b) =>
@@ -89,51 +114,15 @@ export async function GET(req: Request) {
       ),
     };
 
-    // --- RESULTS BUCKET ---
-    const { data: resultFolderObjects } = await supabase.storage
-      .from(RESULTS_BUCKET)
-      .list(`${email}`, { limit: 100 });
-
-    logger.info({ resultFolderObjects, email }, "resultFolderObjects");
-
-    const resultFolderNames = (resultFolderObjects ?? [])
-      .filter((f) => f.name !== ".emptyFolderPlaceholder")
-      .map((obj) => obj.name);
-
-    logger.info({ resultFolderNames }, "resultFolderNames");
-
-    const resultsFileObjects = await Promise.all(
-      resultFolderNames.map(async (id) => {
-        const { data, error } = await supabase.storage
-          .from(RESULTS_BUCKET)
-          .list(`${email}/${id}`);
-
-        if (error) {
-          logger.error(
-            formatApiError(req, error),
-            "Failed to list result folder",
-          );
-          return []; // don't let one bad folder kill the whole listing
-        }
-
-        return (data ?? [])
-          .filter((f) => f.name !== ".emptyFolderPlaceholder")
-          .map((f) => ({
-            name: f.name,
-            key: `${email}/${id}/${f.name}`,
-            size: f.metadata?.size ?? 0,
-            uploadedAt: f.created_at ?? new Date().toISOString(),
-          }));
-      }),
+    const resultPrefixes = Array.from(
+      new Set([`results/${email}`, email]),
     );
+    const resultFiles = (
+      await Promise.all(
+        resultPrefixes.map((p) => listNestedPrefix(RESULTS_BUCKET, p)),
+      )
+    ).flat();
 
-    logger.info(
-      { resultsFileObjects, resultFolderNames },
-      "resultsFileObjects",
-    );
-
-    const resultFiles: StorageFile[] = resultsFileObjects.flat();
-    logger.info({ resultFiles }, "resultsFiles");
     resultFiles.forEach((file) => {
       const matchingJob = userJobs.find(
         (job) => job.outputUrl && job.outputUrl.endsWith(file.name),
@@ -144,12 +133,10 @@ export async function GET(req: Request) {
       }
     });
 
-    const resultsUsedMb = (dbUsage.resultsUsedBytes ?? 0) / (1024 * 1024);
-
     const resultsBucket: BucketStorage = {
       bucketName: "Results",
       bucketId: "results",
-      usedMb: resultsUsedMb,
+      usedMb: (dbUsage.resultsUsedBytes ?? 0) / (1024 * 1024),
       limitMb: RESULTS_LIMIT_MB,
       files: resultFiles.sort(
         (a, b) =>
@@ -157,25 +144,33 @@ export async function GET(req: Request) {
       ),
     };
 
-    // --- GENERAL BUCKET ---
-    const { data: generalObjects } = await supabase.storage
-      .from(GENERAL_BUCKET)
-      .list(`workspace/${email}`, { limit: 100 });
-    const generalFiles: StorageFile[] = (generalObjects ?? [])
-      .filter((f) => f.name !== ".emptyFolderPlaceholder")
-      .map((obj) => ({
-        name: obj.name,
-        key: `workspace/${email}/${obj.name}`,
-        size: obj.metadata?.size ?? 0,
-        uploadedAt: obj.created_at ?? new Date().toISOString(),
-      }));
-
-    const generalUsedMb = (dbUsage.generalUsedBytes ?? 0) / (1024 * 1024);
+    const generalPrefixes = Array.from(
+      new Set([
+        ...(userId ? [`workspace/${userId}`] : []),
+        `workspace/${email}`,
+      ]),
+    );
+    const generalFilesArrays = await Promise.all(
+      generalPrefixes.map(async (prefix) => {
+        const { data: objects } = await supabase.storage
+          .from(GENERAL_BUCKET)
+          .list(prefix, { limit: 100 });
+        return (objects ?? [])
+          .filter((f) => f.name !== ".emptyFolderPlaceholder")
+          .map((obj) => ({
+            name: obj.name,
+            key: `${prefix}/${obj.name}`,
+            size: obj.metadata?.size ?? 0,
+            uploadedAt: obj.created_at ?? new Date().toISOString(),
+          }));
+      }),
+    );
+    const generalFiles: StorageFile[] = generalFilesArrays.flat();
 
     const generalBucket: BucketStorage = {
       bucketName: "General",
       bucketId: "general",
-      usedMb: generalUsedMb,
+      usedMb: (dbUsage.generalUsedBytes ?? 0) / (1024 * 1024),
       limitMb: GENERAL_LIMIT_MB,
       files: generalFiles.sort(
         (a, b) =>
@@ -187,9 +182,11 @@ export async function GET(req: Request) {
       buckets: [uploadsBucket, resultsBucket, generalBucket],
     };
 
-    return Response.json(ok(payload, "Storage fetched"), { status: 200 });
+    return NextResponse.json(ok(payload, "Storage fetched"), { status: 200 });
   } catch (err) {
     logger.error(formatApiError(req, err), "[storage/files GET]");
-    return Response.json(fail("Internal server error", 500), { status: 500 });
+    return NextResponse.json(fail("Internal server error", 500), {
+      status: 500,
+    });
   }
 }

@@ -1,38 +1,52 @@
 import { NextResponse } from "next/server";
 import { logger, formatApiError } from "@/lib/logger";
 import { db } from "@/lib/db";
-import { containers, users, walletTransactions } from "@/drizzle/schema";
-import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { containers, walletTransactions } from "@/drizzle/schema";
+import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import { razorpay } from "@/lib/razorpay";
+import { verifyCronSecret } from "@/lib/cron-auth";
+import { closeOutContainerInDb } from "@/lib/container-lifecycle";
+import { ok, fail } from "@/types/api";
 
-// Once-daily coarse consistency audit.
-// Real-time session enforcement (2-hr warning, balance kill, 4-hr cap) is handled
-// by the Host reconciler loop (90s cadence) — NOT here.
-// This cron's only remaining job: clean up stale rows where the Host is offline
-// or crashed and never sent a shutdown callback.
 export async function GET(req: Request) {
-  const authHeader = req.headers.get("authorization");
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-    return new Response("Unauthorized", { status: 401 });
+  if (!verifyCronSecret(req)) {
+    return NextResponse.json(fail("Unauthorized", 401), { status: 401 });
   }
 
   logger.info("[cron/reaper] Starting once-daily stale-row audit...");
 
   let containersCleaned = 0;
+  let emergencyStopped = 0;
 
   try {
-    // Find containers stuck in booting/running state for > 8 hours where the host
-    // is either offline or hasn't sent a heartbeat in the last 10 minutes.
-    // These are sessions the Host never got to clean up (e.g. host crashed before SIGTERM completed).
-    const eightHoursAgo = new Date(Date.now() - 8 * 60 * 60 * 1000);
-
-    const staleRows = await db
+    // 1. Emergency closeout for containers stuck in 'stopping' past 180s (F12)
+    const threeMinutesAgo = new Date(Date.now() - 180_000);
+    const stuckStopping = await db
       .select({
         id: containers.id,
-        email: containers.email,
-        containerId: containers.containerId,
-        startedAt: containers.startedAt,
+        stopRequestedAt: containers.stopRequestedAt,
       })
+      .from(containers)
+      .where(
+        and(
+          eq(containers.status, "stopping"),
+          lt(containers.stopRequestedAt, threeMinutesAgo),
+        ),
+      );
+
+    for (const row of stuckStopping) {
+      const res = await closeOutContainerInDb(row.id, "USER_STOPPED", 1, {
+        billUpTo: row.stopRequestedAt ?? undefined,
+      });
+      if (res.success && !res.alreadyClosed) {
+        emergencyStopped++;
+      }
+    }
+
+    // 2. Clean up containers stuck in booting/running > 8 hours when host crashed
+    const eightHoursAgo = new Date(Date.now() - 8 * 60 * 60 * 1000);
+    const staleRows = await db
+      .select({ id: containers.id })
       .from(containers)
       .where(
         and(
@@ -41,32 +55,18 @@ export async function GET(req: Request) {
         ),
       );
 
-    if (staleRows.length === 0) {
-      logger.info("[cron/reaper] No stale rows found - audit complete");
-    } else {
-      logger.warn(
-        { count: staleRows.length },
-        "[cron/reaper] Found stale rows — host likely crashed without cleanup",
-      );
-
-      // Mark failed in DB only — no Docker or GPU teardown since the host is gone.
-      // Billing is skipped here intentionally; a proper closeOut cannot run without the Host.
-      // These rows are an edge case (host crash) and represent already-lost sessions.
+    if (staleRows.length > 0) {
       const staleIds = staleRows.map((r) => r.id);
       await db
         .update(containers)
-        .set({
-          status: "failed",
-          stoppedAt: new Date(),
-        })
+        .set({ status: "failed", stoppedAt: new Date() })
         .where(inArray(containers.id, staleIds));
 
-      logger.info(
+      containersCleaned = staleIds.length;
+      logger.warn(
         { cleaned: staleIds.length, ids: staleIds },
         "[cron/reaper] Marked stale rows as failed",
       );
-
-      containersCleaned = staleIds.length;
     }
   } catch (error) {
     logger.error(
@@ -75,13 +75,8 @@ export async function GET(req: Request) {
     );
   }
 
-  // Stale pending wallet transaction reconciliation.
-  // For each pending txn older than 24h, check Razorpay for the real order state.
-  // A missed webhook (captured but never delivered) gets credited here; abandoned orders get closed.
-  // Independent try/catch — a Razorpay API blip doesn't fail the whole cron run.
   try {
     const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-
     const stalePending = await db
       .select()
       .from(walletTransactions)
@@ -93,17 +88,20 @@ export async function GET(req: Request) {
       );
 
     if (stalePending.length === 0) {
-      logger.info("[cron/reaper] No stale pending wallet txns");
       return NextResponse.json(
-        { containersCleaned, walletReconciled: 0, walletFailed: 0 },
+        ok(
+          {
+            containersCleaned,
+            emergencyStopped,
+            walletReconciled: 0,
+            walletFailed: 0,
+          },
+          "Reaper complete",
+          200,
+        ),
         { status: 200 },
       );
     }
-
-    logger.info(
-      { count: stalePending.length },
-      "[cron/reaper] Found stale pending wallet txns, verifying with Razorpay",
-    );
 
     let recovered = 0;
     let failed = 0;
@@ -122,7 +120,6 @@ export async function GET(req: Request) {
         const order = await razorpay.orders.fetch(txn.razorpayOrderId);
 
         if (order.status === "paid") {
-          // fetchPayments gives the real pay_... ID — order.id is an order_... ID
           const paymentsRes = await razorpay.orders.fetchPayments(
             txn.razorpayOrderId,
           );
@@ -133,60 +130,37 @@ export async function GET(req: Request) {
           ).items;
           const captured = payments?.find((p) => p.status === "captured");
 
-          if (!captured) {
-            logger.warn(
-              { orderId: txn.razorpayOrderId },
-              "[cron/reaper] order paid but no captured payment entity — skipping",
-            );
-            continue;
-          }
+          if (!captured) continue;
 
-          // Same atomic CTE as the webhook handler — if the webhook won the race,
-          // claimed returns 0 rows and we skip crediting without double-writing.
-          const result = await db.execute(sql`
+          const result = await db.execute<{
+            claimed_count: string;
+            credited_count: string;
+          }>(sql`
             WITH claimed AS (
               UPDATE wallet_transactions
-              SET type                = 'topup',
-                  amount_paise        = ${order.amount},
+              SET type = 'topup',
+                  amount_paise = ${order.amount},
                   razorpay_payment_id = ${captured.id}
               WHERE id = ${txn.id}
                 AND razorpay_payment_id IS NULL
               RETURNING email
             ),
             credited AS (
-              UPDATE users
-              SET credits_balance_paise = credits_balance_paise + ${order.amount}
-              WHERE email = (SELECT email FROM claimed)
-              RETURNING email
+              UPDATE users u
+              SET
+                credits_balance_paise = COALESCE(u.credits_balance_paise, 0) + GREATEST(0, ${order.amount} - u.debt_paise),
+                debt_paise = GREATEST(0, u.debt_paise - ${order.amount})
+              FROM claimed c
+              WHERE u.email = c.email
+              RETURNING u.email
             )
             SELECT
-              (SELECT count(*) FROM claimed)  AS claimed_count,
+              (SELECT count(*) FROM claimed) AS claimed_count,
               (SELECT count(*) FROM credited) AS credited_count;
           `);
 
-          const { claimed_count, credited_count } = result.rows[0] as {
-            claimed_count: string;
-            credited_count: string;
-          };
-
-          if (claimed_count === "0") {
-            logger.info(
-              { orderId: txn.razorpayOrderId },
-              "[cron/reaper] already processed by webhook, skipping credit",
-            );
-            continue;
-          }
-
-          if (credited_count === "0") {
-            logger.error(
-              { email: txn.email, orderId: txn.razorpayOrderId },
-              "[cron/reaper] CRITICAL: recovered payment but no user row - manual reconciliation required",
-            );
-          } else {
-            logger.warn(
-              { orderId: txn.razorpayOrderId, email: txn.email },
-              "[cron/reaper] recovered missed webhook - wallet credited",
-            );
+          const { claimed_count, credited_count } = result.rows[0];
+          if (claimed_count !== "0" && credited_count !== "0") {
             recovered++;
           }
         } else {
@@ -197,21 +171,24 @@ export async function GET(req: Request) {
           failed++;
         }
       } catch (txnErr) {
-        // Single txn Razorpay call failed — log and continue with the rest
         logger.error(
           { orderId: txn.razorpayOrderId, err: txnErr },
-          "[cron/reaper] failed to verify order with Razorpay, skipping",
+          "[cron/reaper] failed to verify order with Razorpay",
         );
       }
     }
 
-    logger.info(
-      { recovered, failed },
-      "[cron/reaper] wallet reconciliation complete",
-    );
-
     return NextResponse.json(
-      { containersCleaned, walletReconciled: recovered, walletFailed: failed },
+      ok(
+        {
+          containersCleaned,
+          emergencyStopped,
+          walletReconciled: recovered,
+          walletFailed: failed,
+        },
+        "Reaper complete",
+        200,
+      ),
       { status: 200 },
     );
   } catch (err) {
@@ -219,9 +196,8 @@ export async function GET(req: Request) {
       formatApiError(req, err),
       "[cron/reaper] wallet reconciliation failed",
     );
-    return NextResponse.json(
-      { error: "Internal Server Error" },
-      { status: 500 },
-    );
+    return NextResponse.json(fail("Internal server error", 500), {
+      status: 500,
+    });
   }
 }

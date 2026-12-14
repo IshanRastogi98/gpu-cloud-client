@@ -6,9 +6,10 @@ import { db } from "@/lib/db";
 import { users, containers } from "@/drizzle/schema";
 import { eq } from "drizzle-orm";
 import { sendSessionEndedEmail } from "@/lib/mailer";
+import { verifyScopedTokenWithNonce } from "@/lib/jwt";
 
 const BodySchema = z.object({
-  containerId: z.number().int(), // reference only -- everything else is derived server-side
+  containerId: z.number().int(),
   reason: z.enum(["balance", "session_cap", "manual", "crash_reconciled"]),
 });
 
@@ -24,22 +25,16 @@ export async function POST(req: Request) {
     }
     const { containerId, reason } = parsed.data;
 
-    // Scope the token to THIS specific container, same pattern as /containers/:id/stop --
-    // not a blanket "Host can call this action for anyone" capability.
-    const { verifyScopedToken } = await import("@/lib/jwt");
-
     if (
-      !verifyScopedToken(
+      !(await verifyScopedTokenWithNonce(
         req,
         String(containerId),
         "/api/internal/notify/session-ended",
-      )
+      ))
     ) {
       return NextResponse.json(fail("Unauthorized", 401), { status: 401 });
     }
 
-    // Derive email from the authoritative row -- never trust a caller-supplied
-    // email directly, same reasoning as the presign-broker fix (§9.5).
     const [row] = await db
       .select({
         email: containers.email,
@@ -55,7 +50,7 @@ export async function POST(req: Request) {
         status: 404,
       });
     }
-    if (!["stopped", "failed"].includes(row.status!)) {
+    if (!["stopped", "failed"].includes(row.status ?? "")) {
       return NextResponse.json(
         fail("Container is not in a terminal state yet", 409),
         { status: 409 },
@@ -64,7 +59,7 @@ export async function POST(req: Request) {
     if (row.notifiedAt) {
       return NextResponse.json(ok({}, "Already notified", 200), {
         status: 200,
-      }); // idempotent no-op, safe to retry
+      });
     }
 
     const [user] = await db

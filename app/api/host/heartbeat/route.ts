@@ -1,35 +1,48 @@
+import { NextResponse } from "next/server";
 import { logger, formatApiError } from "@/lib/logger";
 import { db } from "@/lib/db";
 import { hostNodes } from "@/drizzle/schema";
 import { eq } from "drizzle-orm";
 import { ok, fail } from "@/types/api";
+import { verifyHostTokenWithNonce } from "@/lib/jwt";
+import { TUNNEL_URL_REGEX } from "@/lib/host-proxy";
 import { z } from "zod";
 
-const Schema = z.object({ tunnelUrl: z.string().url() });
+const HeartbeatSchema = z.object({
+  tunnelUrl: z.string().regex(TUNNEL_URL_REGEX, "Invalid tunnel domain"),
+  status: z.enum(["online", "degraded"]).optional(),
+});
 
 export async function POST(req: Request) {
-  const { verifyHostToken } = await import("@/lib/jwt");
-  if (!verifyHostToken(req, "/api/host/heartbeat")) {
-    return Response.json(fail("Unauthorized", 401), { status: 401 });
+  if (!(await verifyHostTokenWithNonce(req, "/api/host/heartbeat"))) {
+    return NextResponse.json(fail("Unauthorized", 401), { status: 401 });
   }
 
   try {
-    const parsed = Schema.safeParse(await req.json());
-    if (!parsed.success)
-      return Response.json(fail("Invalid payload", 400), { status: 400 });
+    const parsed = HeartbeatSchema.safeParse(await req.json());
+    if (!parsed.success) {
+      return NextResponse.json(
+        fail("Invalid payload", 400, parsed.error.issues[0]?.message),
+        { status: 400 },
+      );
+    }
 
     await db
       .update(hostNodes)
       .set({
         tunnelUrl: parsed.data.tunnelUrl,
-        status: "online",
+        status: parsed.data.status ?? "online",
         lastSeen: new Date(),
       })
-      .where(eq(hostNodes.status, "online"));
+      .where(eq(hostNodes.id, 1));
 
-    return Response.json(ok(null, "Heartbeat received"), { status: 200 });
+    return NextResponse.json(ok(null, "Heartbeat received", 200), {
+      status: 200,
+    });
   } catch (err) {
     logger.error(formatApiError(req, err), "[host/heartbeat]");
-    return Response.json(fail("Internal server error", 500), { status: 500 });
+    return NextResponse.json(fail("Internal server error", 500), {
+      status: 500,
+    });
   }
 }

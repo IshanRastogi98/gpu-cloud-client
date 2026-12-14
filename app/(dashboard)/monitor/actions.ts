@@ -3,7 +3,8 @@
 import { hostNodes } from "@/drizzle/schema";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
-import { serializeObject } from "@/lib/utils";
+import { mintScopedToken } from "@/lib/jwt";
+import { isValidTunnelUrl } from "@/lib/host-proxy";
 import { ApiResponse, fail, ok } from "@/types";
 import { HostNode } from "@/types/host_nodes";
 import { desc } from "drizzle-orm";
@@ -22,28 +23,44 @@ export async function getHostsList(): Promise<ApiResponse<HostNode[]>> {
       "Hosts fetched successfully",
       200,
     );
-  } catch (error: any) {
-    return fail(error.message ?? "Error fetching hosts", 500, error);
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : "Error fetching hosts";
+    return fail(msg, 500);
   }
 }
 
 export async function refreshHostStatus(
   tunnelUrl: string,
-): Promise<ApiResponse<any>> {
+): Promise<ApiResponse<Record<string, unknown>>> {
   try {
+    if (!isValidTunnelUrl(tunnelUrl)) {
+      return fail("Invalid host tunnel URL", 400);
+    }
+
     const { hostHttp } = await import("@/lib/host");
 
-    // 1. health
     const healthRes = await hostHttp.get(`${tunnelUrl}/health`);
-    const okStatus = healthRes.data?.ok ?? false;
+    const okStatus =
+      healthRes.data?.status === "ok" || healthRes.data?.ok === true;
 
-    // 2. system
-    const systemRes = await hostHttp.get(`${tunnelUrl}/system/`);
+    const systemRes = await hostHttp.get(`${tunnelUrl}/system/`, {
+      headers: {
+        Authorization: `Bearer ${mintScopedToken(null, "/system/info")}`,
+      },
+    });
     const systemData = systemRes.data?.data;
 
-    // 3. gpu
-    const gpuInfoRes = await hostHttp.get(`${tunnelUrl}/gpu/info`);
-    const gpuAvailRes = await hostHttp.get(`${tunnelUrl}/gpu/available`);
+    const gpuInfoRes = await hostHttp.get(`${tunnelUrl}/gpu/info`, {
+      headers: {
+        Authorization: `Bearer ${mintScopedToken(null, "gpu/info")}`,
+      },
+    });
+    const gpuAvailRes = await hostHttp.get(`${tunnelUrl}/gpu/available`, {
+      headers: {
+        Authorization: `Bearer ${mintScopedToken(null, "gpu/available")}`,
+      },
+    });
+
     let gpuInfo = null;
     let gpuAvailable = false;
     if (gpuInfoRes.status === 200 && gpuAvailRes.status === 200) {
@@ -51,35 +68,39 @@ export async function refreshHostStatus(
       gpuAvailable = gpuAvailRes.data?.data?.available ?? false;
     }
 
-    // 4. containers
     let containers = null;
     try {
-      const containersRes = await hostHttp.get(`${tunnelUrl}/containers`);
+      const containersRes = await hostHttp.get(`${tunnelUrl}/containers`, {
+        headers: {
+          Authorization: `Bearer ${mintScopedToken(null, "list")}`,
+        },
+      });
       if (containersRes.status === 200) {
         containers = containersRes.data?.data?.containers ?? [];
       }
-    } catch (err: any) {
-      if (err?.response?.status !== 501) {
-        console.error("Error fetching containers:", err);
+    } catch (err: unknown) {
+      const status = (err as { response?: { status?: number } })?.response
+        ?.status;
+      if (status !== 501) {
+        logger.warn({ err }, "[monitor] Error fetching containers");
       }
     }
-    const data = {
-      ok: okStatus,
-      system: systemData,
-      gpuInfo,
-      gpuAvailable,
-      containers: containers as any[] | null,
-    };
 
     return ok(
       {
-        ...data,
+        ok: okStatus,
+        system: systemData,
+        gpuInfo,
+        gpuAvailable,
+        containers,
       },
       "Refreshed successfully",
       200,
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     logger.error({ error }, "Error refreshing host");
-    return fail(error.message ?? "Error refreshing host", 500);
+    const msg =
+      error instanceof Error ? error.message : "Error refreshing host";
+    return fail(msg, 500);
   }
 }

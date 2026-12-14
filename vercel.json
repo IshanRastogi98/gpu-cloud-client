@@ -3,6 +3,10 @@
     {
       "path": "/api/internal/cron/reaper",
       "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/internal/cron/storage-reaper",
+      "schedule": "0 1 * * *"
     }
   ]
 }

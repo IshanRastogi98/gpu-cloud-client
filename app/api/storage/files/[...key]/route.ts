@@ -1,37 +1,70 @@
+import { NextResponse } from "next/server";
 import { logger, formatApiError } from "@/lib/logger";
 import { auth } from "@/app/api/auth/[...nextauth]/route";
-import { supabase, GENERAL_BUCKET, deleteFile } from "@/lib/supabase";
+import {
+  supabase,
+  UPLOADS_BUCKET,
+  RESULTS_BUCKET,
+  GENERAL_BUCKET,
+  deleteFile,
+} from "@/lib/supabase";
 import { ok, fail } from "@/types/api";
-import { jobs } from "@/drizzle/schema";
+import { jobs, storageUsage } from "@/drizzle/schema";
 import { and, eq, like, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { NextResponse } from "next/server";
+import { getUserByEmail } from "@/lib/user";
+
+function getOwnedBucketKind(
+  fileKey: string,
+  email: string,
+  userId?: string,
+): "uploads" | "results" | "general" | null {
+  if (fileKey.includes("..")) return null;
+  if (
+    fileKey.startsWith(`uploads/${email}/`) ||
+    (userId && fileKey.startsWith(`uploads/${userId}/`))
+  ) {
+    return "uploads";
+  }
+  if (
+    fileKey.startsWith(`workspace/${email}/`) ||
+    (userId && fileKey.startsWith(`workspace/${userId}/`))
+  ) {
+    return "general";
+  }
+  if (
+    fileKey.startsWith(`results/${email}/`) ||
+    fileKey.startsWith(`${email}/`) ||
+    (userId && fileKey.startsWith(`results/${userId}/`))
+  ) {
+    return "results";
+  }
+  return null;
+}
 
 export async function DELETE(
   req: Request,
   { params }: { params: Promise<{ key: string[] }> },
 ) {
   const session = await auth();
-  if (!session?.user?.email)
-    return Response.json(fail("Unauthorized", 401), { status: 401 });
+  if (!session?.user?.email) {
+    return NextResponse.json(fail("Unauthorized", 401), { status: 401 });
+  }
 
+  const email = session.user.email.toLowerCase().trim();
+  const userId = session.user.id || (await getUserByEmail(email))?.id;
   const { key } = await params;
-  // key is a catch-all segment: e.g. ['workspace', 'user@email.com', 'uuid.zip']
   const fileKey = key.join("/");
 
-  const isUploads = fileKey.startsWith(`uploads/${session.user.email}/`);
-  const isWorkspace = fileKey.startsWith(`workspace/${session.user.email}/`);
-  const isResults = fileKey.startsWith(`${session.user.email}/`);
-
-  if (!isUploads && !isWorkspace && !isResults) {
-    return Response.json(fail("Forbidden", 403), { status: 403 });
+  const bucketKind = getOwnedBucketKind(fileKey, email, userId);
+  if (!bucketKind) {
+    return NextResponse.json(fail("Forbidden", 403), { status: 403 });
   }
 
   try {
-    // checking if a job relate dto it is not completed, if so forbid deletion
     const blockingJob = await db.query.jobs.findFirst({
       where: and(
-        eq(jobs.email, session.user.email),
+        eq(jobs.email, email),
         ne(jobs.status, "completed"),
         like(jobs.inputUrl, `%${fileKey}`),
       ),
@@ -45,14 +78,13 @@ export async function DELETE(
 
     const fileName = key[key.length - 1];
     const folder = key.slice(0, -1).join("/");
-    const { UPLOADS_BUCKET, RESULTS_BUCKET } = await import("@/lib/supabase");
-    const bucketName = isUploads
-      ? UPLOADS_BUCKET
-      : isResults
-        ? RESULTS_BUCKET
-        : GENERAL_BUCKET;
+    const bucketName =
+      bucketKind === "uploads"
+        ? UPLOADS_BUCKET
+        : bucketKind === "results"
+          ? RESULTS_BUCKET
+          : GENERAL_BUCKET;
 
-    // Get file size before deleting
     const { data: objects } = await supabase.storage
       .from(bucketName)
       .list(folder, { search: fileName });
@@ -60,40 +92,30 @@ export async function DELETE(
     const fileObj = objects?.find((o) => o.name === fileName);
     const fileSize = fileObj?.metadata?.size ?? 0;
 
-    await deleteFile(
-      isUploads ? "uploads" : isResults ? "results" : "general",
-      fileKey,
-    );
+    await deleteFile(bucketKind, fileKey);
 
-    // Decrement quota for the corresponding bucket
     if (fileSize > 0) {
-      const { db } = await import("@/lib/db");
-      const { storageUsage } = await import("@/drizzle/schema");
-      const { sql } = await import("drizzle-orm");
-
-      let updateField;
-      if (isUploads) {
-        updateField = {
-          uploadsUsedBytes: sql`GREATEST(0, ${storageUsage.uploadsUsedBytes} - ${fileSize})`,
-        };
-      } else if (isResults) {
-        updateField = {
-          resultsUsedBytes: sql`GREATEST(0, ${storageUsage.resultsUsedBytes} - ${fileSize})`,
-        };
-      } else {
-        updateField = {
-          generalUsedBytes: sql`GREATEST(0, ${storageUsage.generalUsedBytes} - ${fileSize})`,
-        };
-      }
+      const updateField =
+        bucketKind === "uploads"
+          ? {
+              uploadsUsedBytes: sql`GREATEST(0, COALESCE(${storageUsage.uploadsUsedBytes}, 0) - ${fileSize})`,
+            }
+          : bucketKind === "results"
+            ? {
+                resultsUsedBytes: sql`GREATEST(0, COALESCE(${storageUsage.resultsUsedBytes}, 0) - ${fileSize})`,
+              }
+            : {
+                generalUsedBytes: sql`GREATEST(0, COALESCE(${storageUsage.generalUsedBytes}, 0) - ${fileSize})`,
+              };
 
       await db
         .update(storageUsage)
         .set(updateField)
-        .where(sql`${storageUsage.email} = ${session.user.email}`);
+        .where(eq(storageUsage.email, email));
     }
 
     logger.info(
-      { email: session.user.email, fileKey, fileSize },
+      { email, fileKey, fileSize },
       "[storage/files DELETE] file removed",
     );
     return NextResponse.json(ok(null, "File deleted"), { status: 200 });

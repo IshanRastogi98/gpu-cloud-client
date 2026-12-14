@@ -64,6 +64,13 @@
       "when": 1784548272985,
       "tag": "0008_dashing_scourge",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796131456849,
+      "tag": "0009_harden_schema_and_cascades",
+      "breakpoints": true
     }
   ]
 }

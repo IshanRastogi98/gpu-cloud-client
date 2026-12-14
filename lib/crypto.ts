@@ -1,4 +1,5 @@
 import bcrypt from "bcryptjs";
+import crypto from "crypto";
 
 const SALT_ROUNDS = 12;
 
@@ -7,11 +8,7 @@ export async function hashPassword(password: string): Promise<string> {
 }
 
 export function createVerifyCode(): string {
-  let code = "";
-  for (let i = 0; i < 6; i++) {
-    code += Math.floor(Math.random() * 10);
-  }
-  return code;
+  return crypto.randomInt(100000, 1000000).toString();
 }
 
 export async function verifyPassword(

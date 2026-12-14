@@ -36,7 +36,7 @@ export async function GET(
       return Response.json(fail("Output not available", 404), { status: 404 });
     }
 
-    const key = extractKeyFromUrl(job.outputUrl, "results");
+    const key = extractKeyFromUrl(job.outputUrl);
     let downloadUrl = "";
     try {
       downloadUrl = await getResultDownloadUrl(key);

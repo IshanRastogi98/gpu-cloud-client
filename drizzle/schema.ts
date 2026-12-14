@@ -6,26 +6,36 @@ import {
   uuid,
   serial,
   integer,
+  bigint,
   real,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import { sql } from "drizzle-orm"; //->not raw sql but sql template tags
+import { sql } from "drizzle-orm";
 
-const tz = { withTimezone: true } as const; // shorthand - every timestamp uses this
+const tz = { withTimezone: true } as const;
 
-export const users = pgTable("users", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  name: text("name").notNull(),
-  email: text("email").unique().notNull(),
-  password: text("password"),
-  provider: text("provider").default("credentials"),
-  isVerified: boolean("is_verified").default(false),
-  verifyCode: text("verify_code"),
-  verifyCodeExpiry: timestamp("verify_code_expiry", tz),
-  createdAt: timestamp("created_at", tz).defaultNow(),
-  usedComputeMinutes: integer("used_compute_minutes").default(0),
-  creditsBalancePaise: integer("credits_balance_paise").default(0), // INR paise; 2500p = ₹25 = 1hr GPU time
-});
+export const users = pgTable(
+  "users",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    name: text("name").notNull(),
+    email: text("email").unique().notNull(),
+    password: text("password"),
+    provider: text("provider").default("credentials"),
+    isVerified: boolean("is_verified").default(false),
+    verifyCode: text("verify_code"),
+    verifyCodeExpiry: timestamp("verify_code_expiry", tz),
+    verifyCodeAttempts: integer("verify_code_attempts").default(0).notNull(),
+    sessionVersion: integer("session_version").default(1).notNull(),
+    createdAt: timestamp("created_at", tz).defaultNow(),
+    usedComputeMinutes: integer("used_compute_minutes").default(0),
+    creditsBalancePaise: integer("credits_balance_paise").default(0),
+    debtPaise: integer("debt_paise").default(0).notNull(),
+  },
+  (table) => [
+    uniqueIndex("users_email_lower_idx").on(sql`lower(${table.email})`),
+  ],
+);
 
 export const hostNodes = pgTable("host_nodes", {
   id: serial("id").primaryKey(),
@@ -40,14 +50,18 @@ export const containers = pgTable(
   "containers",
   {
     id: serial("id").primaryKey(),
-    email: text("email").notNull(),
-    hostId: integer("host_id").references(() => hostNodes.id), // which physical host owns this container
+    email: text("email")
+      .notNull()
+      .references(() => users.email, { onDelete: "cascade" }),
+    hostId: integer("host_id").references(() => hostNodes.id),
     containerId: text("container_id"),
-    gpuId: text("gpu_id"), // persists the in-memory GPU lock so reconciler can release it after a crash
+    gpuId: text("gpu_id"),
     tunnelUrl: text("tunnel_url"),
     jupyterToken: text("jupyter_token"),
-    status: text("status").default("booting"), // booting, running, stopped, failed
+    status: text("status").default("booting"), // booting, running, stopping, stopped, failed
     startedAt: timestamp("started_at", tz).defaultNow(),
+    runningAt: timestamp("running_at", tz),
+    stopRequestedAt: timestamp("stop_requested_at", tz),
     stoppedAt: timestamp("stopped_at", tz),
     warningSent: boolean("warning_sent").default(false),
     sessionEndedNotifiedAt: timestamp("session_ended_notified_at", tz),
@@ -55,47 +69,84 @@ export const containers = pgTable(
   (table) => [
     uniqueIndex("one_active_container_per_user")
       .on(table.email)
-      .where(sql`${table.status} IN ('booting', 'running')`),
+      .where(sql`${table.status} IN ('booting', 'running', 'stopping')`),
   ],
 );
 
-export const jobs = pgTable("jobs", {
-  id: serial("id").primaryKey(),
-  email: text("email").notNull(),
-  jobName: text("job_name"),
-  fileSize: real("file_size"),
-  jobType: text("job_type"),
-  inputUrl: text("input_url"),
-  outputUrl: text("output_url"),
-  status: text("status").default("queued"),
-  progress: integer("progress").default(0),
-  queueProgress: integer("queue_progress").default(0),
-  validationProgress: integer("validation_progress").default(0),
-  gpuProgress: integer("gpu_progress").default(0),
-  renderProgress: integer("render_progress").default(0),
-  packagingProgress: integer("packaging_progress").default(0),
-  createdAt: timestamp("created_at", tz).defaultNow(),
-  updatedAt: timestamp("updated_at", tz).defaultNow(),
-  completedAt: timestamp("completed_at", tz),
-  downloadedAt: timestamp("downloaded_at", tz),
-});
+export const jobs = pgTable(
+  "jobs",
+  {
+    id: serial("id").primaryKey(),
+    email: text("email")
+      .notNull()
+      .references(() => users.email, { onDelete: "cascade" }),
+    jobName: text("job_name"),
+    fileSize: bigint("file_size", { mode: "number" }),
+    jobType: text("job_type"),
+    inputUrl: text("input_url"),
+    outputUrl: text("output_url"),
+    status: text("status").default("queued"),
+    attempts: integer("attempts").default(0).notNull(),
+    progress: integer("progress").default(0),
+    queueProgress: integer("queue_progress").default(0),
+    validationProgress: integer("validation_progress").default(0),
+    gpuProgress: integer("gpu_progress").default(0),
+    renderProgress: integer("render_progress").default(0),
+    packagingProgress: integer("packaging_progress").default(0),
+    createdAt: timestamp("created_at", tz).defaultNow(),
+    startedAt: timestamp("started_at", tz),
+    updatedAt: timestamp("updated_at", tz).defaultNow(),
+    completedAt: timestamp("completed_at", tz),
+    downloadedAt: timestamp("downloaded_at", tz),
+    inputDeletedAt: timestamp("input_deleted_at", tz),
+  },
+  (table) => [
+    uniqueIndex("unique_active_job_input_url")
+      .on(table.inputUrl)
+      .where(
+        sql`${table.inputUrl} IS NOT NULL AND ${table.status} NOT IN ('cancelled', 'failed')`,
+      ),
+  ],
+);
 
 export const storageUsage = pgTable("storage_usage", {
-  email: text("email").primaryKey(),
-  uploadsUsedBytes: real("uploads_used_bytes").default(0),
-  resultsUsedBytes: real("results_used_bytes").default(0),
-  generalUsedBytes: real("general_used_bytes").default(0),
+  email: text("email")
+    .primaryKey()
+    .references(() => users.email, { onDelete: "cascade" }),
+  uploadsUsedBytes: bigint("uploads_used_bytes", { mode: "number" }).default(0),
+  resultsUsedBytes: bigint("results_used_bytes", { mode: "number" }).default(0),
+  generalUsedBytes: bigint("general_used_bytes", { mode: "number" }).default(0),
+});
+
+export const uploadGrants = pgTable("upload_grants", {
+  id: serial("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  email: text("email")
+    .notNull()
+    .references(() => users.email, { onDelete: "cascade" }),
+  fileKey: text("file_key").notNull().unique(),
+  claimedSizeBytes: bigint("claimed_size_bytes", { mode: "number" }).notNull(),
+  verifiedSizeBytes: bigint("verified_size_bytes", { mode: "number" }),
+  consumedAt: timestamp("consumed_at", tz),
+  expiresAt: timestamp("expires_at", tz).notNull(),
+  createdAt: timestamp("created_at", tz).defaultNow().notNull(),
+});
+
+export const usedJtis = pgTable("used_jtis", {
+  jti: text("jti").primaryKey(),
+  expiresAt: timestamp("expires_at", tz).notNull(),
 });
 
 export const invoices = pgTable("invoices", {
   id: serial("id").primaryKey(),
-  email: text("email"),
-  containerId: integer("container_id").references(() => containers.id), // FK so history queries don't rely on containerName string matching
+  email: text("email").references(() => users.email, { onDelete: "restrict" }),
+  containerId: integer("container_id").references(() => containers.id),
   containerName: text("container_name"),
   gpu: text("gpu"),
   usageHours: real("usage_hours"),
   hourlyRate: real("hourly_rate"),
   billAmount: real("bill_amount"),
+  amountPaise: integer("amount_paise").default(0).notNull(),
   status: text("status").default("unpaid"),
   createdAt: timestamp("created_at", tz).defaultNow(),
   paidAt: timestamp("paid_at", tz),
@@ -103,10 +154,12 @@ export const invoices = pgTable("invoices", {
 
 export const containerHistory = pgTable("container_history", {
   id: serial("id").primaryKey(),
-  email: text("email"),
-  containerId: integer("container_id").references(() => containers.id), // FK so history is queryable without string matching
+  email: text("email").references(() => users.email, { onDelete: "restrict" }),
+  containerId: integer("container_id").references(() => containers.id),
   containerName: text("container_name"),
   gpu: text("gpu"),
+  durationMinutes: integer("duration_minutes").default(0).notNull(),
+  costPaise: integer("cost_paise").default(0).notNull(),
   totalHours: real("total_hours"),
   totalBill: real("total_bill"),
   deletedAt: timestamp("deleted_at", tz).defaultNow(),
@@ -116,19 +169,21 @@ export const walletTransactions = pgTable(
   "wallet_transactions",
   {
     id: serial("id").primaryKey(),
-    email: text("email").notNull(),
+    email: text("email")
+      .notNull()
+      .references(() => users.email, { onDelete: "restrict" }),
     type: text("type").notNull(), // 'pending' | 'topup' | 'debit' | 'refund' | 'failed'
-    amountPaise: integer("amount_paise").notNull(), // INR paise; positive for topup/refund, negative for debit
+    amountPaise: integer("amount_paise").notNull(),
     relatedInvoiceId: integer("related_invoice_id").references(
       () => invoices.id,
     ),
-    razorpayOrderId: text("razorpay_order_id"), // NEW - set at order creation, before payment completes
-    razorpayPaymentId: text("razorpay_payment_id"), // NEW - set from the webhook; the idempotency key for retried deliveries
+    razorpayOrderId: text("razorpay_order_id"),
+    razorpayPaymentId: text("razorpay_payment_id"),
     createdAt: timestamp("created_at", tz).defaultNow(),
   },
   (table) => [
     uniqueIndex("unique_razorpay_payment_id")
       .on(table.razorpayPaymentId)
-      .where(sql`${table.razorpayPaymentId} IS NOT NULL`), // debit/refund rows have no payment id - partial index skips them
+      .where(sql`${table.razorpayPaymentId} IS NOT NULL`),
   ],
 );

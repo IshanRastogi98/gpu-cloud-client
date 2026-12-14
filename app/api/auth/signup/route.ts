@@ -1,10 +1,10 @@
+import { NextResponse } from "next/server";
 import { logger, formatApiError } from "@/lib/logger";
 import { RegisterSchema } from "@/lib/schemas/user.schema";
-import { getUserByEmail, createUser } from "@/lib/user";
+import { getUserByEmail, createUser, normalizeEmail } from "@/lib/user";
 import { createVerifyCode, hashPassword } from "@/lib/crypto";
 import { sendVerificationEmail } from "@/lib/mailer";
 import { ok, fail } from "@/types/api";
-import { NextResponse } from "next/server";
 
 export async function POST(req: Request) {
   try {
@@ -14,28 +14,25 @@ export async function POST(req: Request) {
     if (!parsed.success) {
       return NextResponse.json(
         fail("Validation failed", 400, parsed.error.issues[0]?.message),
-        {
-          status: 400,
-        },
+        { status: 400 },
       );
     }
 
-    const { name, email, password } = parsed.data;
+    const { name, password } = parsed.data;
+    const email = normalizeEmail(parsed.data.email);
 
     const existing = await getUserByEmail(email);
     if (existing && existing.provider === "credentials") {
-      return Response.json(fail("Email already registered", 409), {
+      return NextResponse.json(fail("Email already registered", 409), {
         status: 409,
       });
     } else if (existing) {
-      return Response.json(
+      return NextResponse.json(
         fail(
           "Account already exists. Kindly login with the appropriate Provider.",
           409,
         ),
-        {
-          status: 409,
-        },
+        { status: 409 },
       );
     }
 
@@ -50,6 +47,7 @@ export async function POST(req: Request) {
       verifyCode,
       verifyCodeExpiry,
     });
+
     await sendVerificationEmail(email, name, verifyCode);
 
     return NextResponse.json(

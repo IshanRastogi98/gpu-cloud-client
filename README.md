@@ -1,36 +1,43 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# gpu-cloud-client (Control Plane)
 
-## Getting Started
+Next.js 16 control plane for GPUCloud (UI, Auth, Razorpay billing, Drizzle ORM over Neon HTTP, Supabase Storage, and Upstash Redis rate limiting).
 
-First, run the development server:
+## Environment Variables (`.env.local`)
+
+Required:
+- `DATABASE_URL`: Neon PostgreSQL connection string
+- `AGENT_SECRET`: $\ge 32$-character shared secret for directional M2M JWTs (supports `AGENT_SECRET_V2` / `AGENT_SECRET_V1` for `kid` rotation)
+- `CRON_SECRET`: $\ge 16$-character secret for `/api/internal/cron/reaper` and `/api/internal/cron/storage-reaper`
+- `AUTH_SECRET`, `AUTH_TRUST_HOST`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET`
+- `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_UPLOADS_BUCKET`, `SUPABASE_RESULTS_BUCKET`, `SUPABASE_GENERAL_BUCKET`
+- `NEXT_PUBLIC_RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`
+- `MOCK_GPU=false` (set `false` when connecting to a live `GPUCloudHost`)
+
+Optional (recommended in production):
+- `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` (falls back to in-memory rate limiting when unset)
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` (falls back to Pino JSON logging in dev when unset)
+
+## Running the Server
 
 ```bash
+cd gpu-cloud-client
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+For production:
+```bash
+npm run build
+npm run start
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Database & Tests
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+npm run db:generate       # generate Drizzle SQL migrations
+npm run db:migrate        # apply migrations
+npx tsc --noEmit          # TypeScript check
+npm test                  # run Vitest suite (test/*.test.ts)
+```

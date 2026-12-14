@@ -1,45 +1,23 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { z } from "zod";
-import { sql, and, eq, isNull, ne } from "drizzle-orm";
+import { sql, and, eq, ne } from "drizzle-orm";
 import { ok, fail } from "@/types/api";
 import { logger, formatApiError } from "@/lib/logger";
 import { db } from "@/lib/db";
-import { users, walletTransactions } from "@/drizzle/schema";
+import { walletTransactions } from "@/drizzle/schema";
 import { KnownWebhookEvent } from "@/types/razorpay";
+import { safeRateLimit } from "@/lib/redis";
 
-// Rate limiting
-
-const buckets = new Map<string, { tokens: number; lastRefill: number }>();
-const MAX_TOKENS = 20;
-const REFILL_MS = 60_000;
-
-function checkRateLimit(ip: string): boolean {
-  const now = Date.now();
-  const bucket = buckets.get(ip) ?? { tokens: MAX_TOKENS, lastRefill: now };
-  if (now - bucket.lastRefill > REFILL_MS) {
-    bucket.tokens = MAX_TOKENS;
-    bucket.lastRefill = now;
-  }
-  if (bucket.tokens <= 0) {
-    buckets.set(ip, bucket);
-    return false;
-  }
-  bucket.tokens -= 1;
-  buckets.set(ip, bucket);
-  return true;
-}
-
-// Signature verification
-
-// Handles null, wrong-length, and wrong-value signatures without throwing.
-// crypto.timingSafeEqual throws RangeError on mismatched buffer lengths -
-// the explicit length check below prevents that crash path.
-function verifyRazorpaySignature(rawBody: string, signature: string | null): boolean {
-  if (!signature) return false;
+export function verifyRazorpaySignature(
+  rawBody: string,
+  signature: string | null,
+): boolean {
+  const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
+  if (!secret || !signature) return false;
 
   const expected = crypto
-    .createHmac("sha256", process.env.RAZORPAY_WEBHOOK_SECRET!)
+    .createHmac("sha256", secret)
     .update(rawBody)
     .digest("hex");
 
@@ -50,31 +28,36 @@ function verifyRazorpaySignature(rawBody: string, signature: string | null): boo
   return crypto.timingSafeEqual(expectedBuf, signatureBuf);
 }
 
-// Handler
-
 export async function POST(req: Request) {
-  // Rate limit before any I/O
-  const ip = req.headers.get("x-forwarded-for") ?? "unknown";
-  if (!checkRateLimit(ip)) {
-    return NextResponse.json(fail("Too many requests", 429), { status: 429 });
-  }
-
   try {
-    // text(), not json() - raw bytes are needed for the HMAC
+    // 1. Verify HMAC FIRST — never rate-limit valid Razorpay deliveries before signature check (F9)
     const rawBody = await req.text();
     const signature = req.headers.get("x-razorpay-signature");
 
     if (!verifyRazorpaySignature(rawBody, signature)) {
-      logger.warn({ path: req.url }, "[payments/webhook] HMAC signature mismatch - probe or misconfigured secret");
+      const clientIp = (req.headers.get("x-forwarded-for") ?? "unknown")
+        .split(",")[0]
+        .trim();
+      const allowed = await safeRateLimit(
+        `rate:webhook-probe:${clientIp}`,
+        10,
+        60,
+      );
+      logger.warn(
+        { path: req.url, clientIp },
+        "[payments/webhook] HMAC signature mismatch",
+      );
+      if (!allowed) {
+        return NextResponse.json(fail("Too many invalid requests", 429), {
+          status: 429,
+        });
+      }
       return NextResponse.json(fail("Unauthorized", 401), { status: 401 });
     }
 
-    // Safe to parse after HMAC passes
     const rawJson = JSON.parse(rawBody) as unknown;
-
     const parsed = KnownWebhookEvent.safeParse(rawJson);
     if (!parsed.success) {
-      // Unknown event type - not our concern; return 200 so Razorpay stops retrying
       logger.info(
         { event: (rawJson as Record<string, unknown>)?.event },
         "[payments/webhook] unhandled event type, acknowledging",
@@ -84,9 +67,21 @@ export async function POST(req: Request) {
 
     const webhookEvent = parsed.data;
 
-    // payment.captured
     if (webhookEvent.event === "payment.captured") {
-      const { order_id, id: paymentId, amount } = webhookEvent.payload.payment.entity;
+      const {
+        order_id,
+        id: paymentId,
+        amount,
+        currency,
+      } = webhookEvent.payload.payment.entity;
+
+      if (currency !== "INR" || amount <= 0) {
+        logger.warn(
+          { order_id, currency, amount },
+          "[payments/webhook] Invalid currency or amount",
+        );
+        return NextResponse.json(ok({}, "acknowledged", 200), { status: 200 });
+      }
 
       const [pendingTxn] = await db
         .select()
@@ -95,73 +90,87 @@ export async function POST(req: Request) {
         .limit(1);
 
       if (!pendingTxn) {
-        // Unrecognised order - return 200, retrying won't make the row appear
         logger.warn({ order_id }, "[payments/webhook] unrecognised order_id");
         return NextResponse.json(ok({}, "acknowledged", 200), { status: 200 });
       }
 
-      // Warn on amount mismatch (shouldn't happen - Razorpay ties payment to fixed-amount order)
       if (pendingTxn.amountPaise !== amount) {
-        logger.warn(
-          { expected: pendingTxn.amountPaise, received: amount, orderId: order_id },
-          "[payments/webhook] amount mismatch between order and payment",
+        logger.error(
+          {
+            expected: pendingTxn.amountPaise,
+            received: amount,
+            orderId: order_id,
+          },
+          "[payments/webhook] amount mismatch — refusing credit",
         );
+        return NextResponse.json(ok({}, "acknowledged", 200), { status: 200 });
       }
 
-      // Single atomic CTE: claim the txn row AND credit the user.
-      // If razorpay_payment_id is already set → claimed returns 0 rows → duplicate delivery.
-      // If claimed returns email but users UPDATE returns 0 → CRITICAL (missing user).
-      const result = await db.execute(sql`
+      // Single atomic CTE: claim txn, settle debt_paise first, credit remainder, mark paid invoices (F9, F17)
+      const result = await db.execute<{
+        claimed_count: string;
+        credited_count: string;
+        debt_after: number | null;
+      }>(sql`
         WITH claimed AS (
           UPDATE wallet_transactions
-          SET type                = 'topup',
-              amount_paise        = ${amount},
+          SET type = 'topup',
+              amount_paise = ${amount},
               razorpay_payment_id = ${paymentId}
           WHERE id = ${pendingTxn.id}
             AND razorpay_payment_id IS NULL
           RETURNING email
         ),
         credited AS (
-          UPDATE users
-          SET credits_balance_paise = credits_balance_paise + ${amount}
-          WHERE email = (SELECT email FROM claimed)
-          RETURNING email
+          UPDATE users u
+          SET
+            credits_balance_paise = COALESCE(u.credits_balance_paise, 0) + GREATEST(0, ${amount} - u.debt_paise),
+            debt_paise = GREATEST(0, u.debt_paise - ${amount})
+          FROM claimed c
+          WHERE u.email = c.email
+          RETURNING u.email, u.debt_paise
+        ),
+        settled_invoices AS (
+          UPDATE invoices i
+          SET status = 'paid', paid_at = NOW()
+          FROM credited cr
+          WHERE i.email = cr.email
+            AND cr.debt_paise = 0
+            AND i.status = 'unpaid'
         )
         SELECT
-          (SELECT count(*) FROM claimed)  AS claimed_count,
-          (SELECT count(*) FROM credited) AS credited_count;
+          (SELECT count(*) FROM claimed) AS claimed_count,
+          (SELECT count(*) FROM credited) AS credited_count,
+          (SELECT debt_paise FROM credited LIMIT 1) AS debt_after;
       `);
 
-      const { claimed_count, credited_count } = result.rows[0] as {
-        claimed_count: string;
-        credited_count: string;
-      };
+      const { claimed_count, credited_count } = result.rows[0];
 
       if (claimed_count === "0") {
-        logger.info({ paymentId }, "[payments/webhook] duplicate delivery, already processed");
-        return NextResponse.json(ok({}, "acknowledged", 200), { status: 200 });
-      }
-
-      if (credited_count === "0") {
-        // Real money captured but no user row matched - manual intervention required.
-        // Return 200 so Razorpay stops retrying (retrying won't fix a missing user row).
-        logger.error(
-          { email: pendingTxn.email, amount, paymentId, orderId: order_id },
-          "[payments/webhook] CRITICAL: payment captured but no matching user - manual reconciliation required",
+        logger.info(
+          { paymentId },
+          "[payments/webhook] duplicate delivery, already processed",
         );
         return NextResponse.json(ok({}, "acknowledged", 200), { status: 200 });
       }
 
-      logger.info({ email: pendingTxn.email, amount, paymentId }, "[payments/webhook] wallet credited");
+      if (credited_count === "0") {
+        logger.error(
+          { email: pendingTxn.email, amount, paymentId, orderId: order_id },
+          "[payments/webhook] CRITICAL: payment captured but no matching user",
+        );
+        return NextResponse.json(ok({}, "acknowledged", 200), { status: 200 });
+      }
+
+      logger.info(
+        { email: pendingTxn.email, amount, paymentId },
+        "[payments/webhook] wallet credited and debt settled",
+      );
     }
 
-    // payment.failed
     if (webhookEvent.event === "payment.failed") {
       const { order_id } = webhookEvent.payload.payment.entity;
 
-      // ne guard: never downgrade an already-successful topup row.
-      // Out-of-order delivery (failed arriving after captured) is real - Razorpay
-      // doesn't guarantee strict ordering across different event types.
       await db
         .update(walletTransactions)
         .set({ type: "failed" })
@@ -178,15 +187,22 @@ export async function POST(req: Request) {
     return NextResponse.json(ok({}, "acknowledged", 200), { status: 200 });
   } catch (err) {
     if (err instanceof SyntaxError) {
-      logger.error(formatApiError(req, err), "[payments/webhook] malformed JSON body");
+      logger.error(
+        formatApiError(req, err),
+        "[payments/webhook] malformed JSON body",
+      );
       return NextResponse.json(ok({}, "acknowledged", 200), { status: 200 });
     }
     if (err instanceof z.ZodError) {
-      logger.error(formatApiError(req, err), "[payments/webhook] unrecognised payload shape");
+      logger.error(
+        formatApiError(req, err),
+        "[payments/webhook] unrecognised payload shape",
+      );
       return NextResponse.json(ok({}, "acknowledged", 200), { status: 200 });
     }
-    // DB/network failure - non-200 signals Razorpay to retry
     logger.error(formatApiError(req, err), "[payments/webhook POST]");
-    return NextResponse.json(fail("Internal server error", 500), { status: 500 });
+    return NextResponse.json(fail("Internal server error", 500), {
+      status: 500,
+    });
   }
 }

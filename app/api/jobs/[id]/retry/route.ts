@@ -1,88 +1,91 @@
+import { NextResponse } from "next/server";
 import { logger, formatApiError } from "@/lib/logger";
 import { auth } from "@/app/api/auth/[...nextauth]/route";
 import { db } from "@/lib/db";
 import { jobs, storageUsage } from "@/drizzle/schema";
-import { ok, fail, ApiResponse } from "@/types/api";
+import { ok, fail } from "@/types/api";
 import { eq, sql } from "drizzle-orm";
-import axios from "axios";
 import {
   deleteFile,
-  extractKeyFromUrl,
-  RESULTS_BUCKET,
-  supabase,
+  getObjectInfo,
 } from "@/lib/supabase";
+import { extractKeyFromUrl } from "@/lib/storage-shared";
 
 export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  // 1. auth
   const session = await auth();
-  if (!session?.user?.email)
-    return Response.json(fail("Unauthorized", 401), { status: 401 });
-  const { id } = await params;
+  if (!session?.user?.email) {
+    return NextResponse.json(fail("Unauthorized", 401), { status: 401 });
+  }
 
-  // 2. validate job id.
+  const { id } = await params;
   const jobId = Number(id);
-  if (isNaN(jobId))
-    return Response.json(fail("Invalid job ID", 400), { status: 400 });
+  if (isNaN(jobId)) {
+    return NextResponse.json(fail("Invalid job ID", 400), { status: 400 });
+  }
 
   try {
-    // 3. find job
     const rows = await db
       .select()
       .from(jobs)
       .where(eq(jobs.id, jobId))
       .limit(1);
-    if (!rows?.length) {
-      return Response.json(fail("Job not found", 404), { status: 404 });
+
+    if (!rows.length) {
+      return NextResponse.json(fail("Job not found", 404), { status: 404 });
     }
 
-    // 4. check authorization
     const job = rows[0];
-    if (job.email !== session.user.email) {
-      return Response.json(fail("Unauthorized", 401), { status: 401 });
+    if (job.email !== session.user.email.toLowerCase().trim()) {
+      return NextResponse.json(fail("Unauthorized", 401), { status: 401 });
     }
 
-    // 5. check job status
     if (job.status === "completed") {
-      return Response.json(fail("Job already completed", 400), { status: 400 });
+      return NextResponse.json(fail("Job already completed", 400), {
+        status: 400,
+      });
     }
 
-    // 6. handle failed job
+    // Cannot retry if input was already purged on completion/failure (F6)
+    if (job.inputDeletedAt !== null || !job.inputUrl) {
+      return NextResponse.json(
+        fail("Job input has already been deleted; please re-upload and submit a new job", 400),
+        { status: 400 },
+      );
+    }
+
+    const inputKey = extractKeyFromUrl(job.inputUrl);
+    const inputInfo = await getObjectInfo("uploads", inputKey);
+    if (!inputInfo) {
+      return NextResponse.json(
+        fail("Job input file is missing from storage; please re-upload", 400),
+        { status: 400 },
+      );
+    }
+
     if (job.status === "failed") {
-      // 6.1 delete previous output
-      if (job.outputUrl && job.outputUrl.length != 0) {
+      if (job.outputUrl && job.outputUrl.length > 0) {
         try {
-          const key = extractKeyFromUrl(job.outputUrl, "results");
-          const fileName = key.split("/").pop() || "";
+          const outKey = extractKeyFromUrl(job.outputUrl);
+          const outInfo = await getObjectInfo("results", outKey);
+          await deleteFile("results", outKey);
 
-          const { data: objects } = await supabase.storage
-            .from(RESULTS_BUCKET)
-            .list(`${job.email}/${jobId}`, { search: fileName });
-
-          const fileSize =
-            objects?.find((o) => o.name === fileName)?.metadata?.size ?? 0;
-
-          await deleteFile("results", key);
-
-          if (fileSize > 0) {
+          if (outInfo && outInfo.size > 0) {
             await db
               .update(storageUsage)
               .set({
-                resultsUsedBytes: sql`GREATEST(0, ${storageUsage.resultsUsedBytes} - ${fileSize})`,
+                resultsUsedBytes: sql`GREATEST(0, COALESCE(${storageUsage.resultsUsedBytes}, 0) - ${outInfo.size})`,
               })
-              .where(eq(storageUsage.email, job.email!));
+              .where(eq(storageUsage.email, job.email));
           }
-
-          logger.info({ key: key }, "[jobs/retry deletion at this key]");
-        } catch (err) {
-          // supress and log it anyway
-          logger.error(formatApiError(req, err), "[jobs/retry]");
+        } catch (cleanupErr) {
+          logger.error(formatApiError(req, cleanupErr), "[jobs/retry cleanup]");
         }
       }
-      // 6.2 reset job
-      const rows = await db
+
+      await db
         .update(jobs)
         .set({
           status: "queued",
@@ -95,16 +98,16 @@ export async function POST(
           renderProgress: 0,
           packagingProgress: 0,
         })
-        .where(eq(jobs.id, jobId))
-        .returning();
+        .where(eq(jobs.id, jobId));
     }
 
-    // 7. respond approriataley
-    return Response.json(ok({ jobId: job.id }, "Job queued", 200), {
+    return NextResponse.json(ok({ jobId: job.id }, "Job queued", 200), {
       status: 200,
     });
   } catch (err) {
     logger.error(formatApiError(req, err), "[jobs/retry]");
-    return Response.json(fail("Internal server error", 500), { status: 500 });
+    return NextResponse.json(fail("Internal server error", 500), {
+      status: 500,
+    });
   }
 }
