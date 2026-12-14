@@ -23,3 +23,9 @@ if (fs.existsSync(envPath)) {
   }
 }
 
+// Keep Vitest off live Upstash Redis by default so tests never burn monthly free-tier commands
+if (process.env.RUN_LIVE_REDIS_TESTS !== "true") {
+  delete process.env.UPSTASH_REDIS_REST_URL;
+  delete process.env.UPSTASH_REDIS_REST_TOKEN;
+}
+

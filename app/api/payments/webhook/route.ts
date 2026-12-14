@@ -7,7 +7,8 @@ import { logger, formatApiError } from "@/lib/logger";
 import { db } from "@/lib/db";
 import { walletTransactions } from "@/drizzle/schema";
 import { KnownWebhookEvent } from "@/types/razorpay";
-import { safeRateLimit } from "@/lib/redis";
+import { RedisUnavailableError, safeRateLimit } from "@/lib/redis";
+import { resolveRateLimitIp } from "@/lib/request-ip";
 
 export function verifyRazorpaySignature(
   rawBody: string,
@@ -35,16 +36,12 @@ export async function POST(req: Request) {
     const signature = req.headers.get("x-razorpay-signature");
 
     if (!verifyRazorpaySignature(rawBody, signature)) {
-      const rawClientIp =
-        req.headers.get("x-vercel-forwarded-for") ??
-        req.headers.get("x-real-ip") ??
-        req.headers.get("x-forwarded-for") ??
-        "unknown";
-      const clientIp = rawClientIp.split(",")[0].trim() || "unknown";
+      const clientIp = resolveRateLimitIp(req, "payments.webhook");
       const allowed = await safeRateLimit(
         `rate:webhook-probe:${clientIp}`,
         10,
         60,
+        { failClosed: true },
       );
       logger.warn(
         { path: req.url, clientIp },
@@ -202,6 +199,12 @@ export async function POST(req: Request) {
         "[payments/webhook] unrecognised payload shape",
       );
       return NextResponse.json(ok({}, "acknowledged", 200), { status: 200 });
+    }
+    if (err instanceof RedisUnavailableError) {
+      return NextResponse.json(
+        fail("Service temporarily unavailable. Please try again shortly.", 503),
+        { status: 503, headers: { "Retry-After": "60" } },
+      );
     }
     logger.error(formatApiError(req, err), "[payments/webhook POST]");
     return NextResponse.json(fail("Internal server error", 500), {

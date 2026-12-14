@@ -7,6 +7,8 @@ import { VerifyEmailSchema } from "@/lib/schemas/user.schema";
 import { db } from "@/lib/db";
 import { users } from "@/drizzle/schema";
 import { normalizeEmail } from "@/lib/user";
+import { RedisUnavailableError, safeRateLimit } from "@/lib/redis";
+import { resolveRateLimitIp } from "@/lib/request-ip";
 import { ok, fail } from "@/types/api";
 
 const BodySchema = VerifyEmailSchema.extend({ email: z.string().email() });
@@ -21,6 +23,20 @@ export async function POST(req: Request) {
       return NextResponse.json(
         fail("Validation failed", 400, parsed.error.issues[0]?.message),
         { status: 400 },
+      );
+    }
+
+    const clientIp = resolveRateLimitIp(req, "verify");
+    const ipAllowed = await safeRateLimit(
+      `rate:otp-verify:ip:${clientIp}`,
+      30,
+      15 * 60,
+      { failClosed: true },
+    );
+    if (!ipAllowed) {
+      return NextResponse.json(
+        fail("Too many verification attempts. Please try again in 15 minutes.", 429),
+        { status: 429 },
       );
     }
 
@@ -108,6 +124,12 @@ export async function POST(req: Request) {
       { status: 200 },
     );
   } catch (err) {
+    if (err instanceof RedisUnavailableError) {
+      return NextResponse.json(
+        fail("Service temporarily unavailable. Please try again shortly.", 503),
+        { status: 503, headers: { "Retry-After": "60" } },
+      );
+    }
     logger.error(formatApiError(req, err), "[verify]");
     return NextResponse.json(fail("Internal server error", 500), {
       status: 500,

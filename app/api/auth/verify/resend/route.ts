@@ -1,15 +1,17 @@
+import crypto from "crypto";
+import { NextResponse } from "next/server";
+import z from "zod";
 import {
   getUserByEmail,
   normalizeEmail,
   updateVerificationCodeUserEmail,
 } from "@/lib/user";
 import { fail, ok } from "@/types/api";
-import { NextResponse } from "next/server";
-import z from "zod";
 import { sendVerificationEmail } from "@/lib/mailer";
 import { createVerifyCode } from "@/lib/crypto";
 import { logger, formatApiError } from "@/lib/logger";
-import { safeRateLimit } from "@/lib/redis";
+import { RedisUnavailableError, safeRateLimit } from "@/lib/redis";
+import { resolveRateLimitIp } from "@/lib/request-ip";
 
 const ResendVerifyEmailSchema = z.object({ email: z.string().email() });
 
@@ -25,8 +27,28 @@ export async function POST(req: Request) {
       );
     }
 
+    const clientIp = resolveRateLimitIp(req, "auth.verify.resend");
+    const ipAllowed = await safeRateLimit(
+      `rate:otp-resend:ip:${clientIp}`,
+      20,
+      15 * 60,
+      { failClosed: true },
+    );
+    if (!ipAllowed) {
+      return NextResponse.json(
+        fail("Too many resend requests. Please try again in 15 minutes.", 429),
+        { status: 429 },
+      );
+    }
+
     const email = normalizeEmail(parsed.data.email);
-    const allowed = await safeRateLimit(`rate:otp-resend:${email}`, 3, 15 * 60);
+    const emailHash = crypto.createHash("sha256").update(email).digest("hex");
+    const allowed = await safeRateLimit(
+      `rate:otp-resend:acct:${emailHash}`,
+      3,
+      15 * 60,
+      { failClosed: true },
+    );
     if (!allowed) {
       return NextResponse.json(
         fail("Too many resend requests. Please try again in 15 minutes.", 429),
@@ -64,6 +86,12 @@ export async function POST(req: Request) {
       { status: 200 },
     );
   } catch (error) {
+    if (error instanceof RedisUnavailableError) {
+      return NextResponse.json(
+        fail("Service temporarily unavailable. Please try again shortly.", 503),
+        { status: 503, headers: { "Retry-After": "60" } },
+      );
+    }
     logger.error(formatApiError(req, error), "[auth.verify.resend]");
     return NextResponse.json(fail("Internal server error", 500), {
       status: 500,
