@@ -32,7 +32,7 @@ export async function GET(req: Request) {
         Authorization: `Bearer ${token}`,
       },
     });
-
+    console.log(res.data);
     return NextResponse.json(ok(res.data.data, "Fetched GPUs", 200), {
       status: 200,
     });

@@ -12,7 +12,7 @@ const RegisterSchema = z.object({
     .string()
     .regex(TUNNEL_URL_REGEX, "Invalid tunnel domain"),
   gpuName: z.string().optional(),
-  vramMb: z.number().int().positive().optional(),
+  vramMb: z.number().int().nonnegative().optional(),
 });
 
 export async function POST(req: Request) {
@@ -37,7 +37,7 @@ export async function POST(req: Request) {
         id: 1,
         tunnelUrl,
         gpuName: gpuName || "NVIDIA RTX 4090",
-        vramMb: vramMb || 24576,
+        vramMb: vramMb ?? 0,
         status: "online",
         lastSeen: new Date(),
       })
@@ -46,7 +46,7 @@ export async function POST(req: Request) {
         set: {
           tunnelUrl,
           gpuName: gpuName || "NVIDIA RTX 4090",
-          vramMb: vramMb || 24576,
+          vramMb: vramMb ?? 0,
           status: "online",
           lastSeen: new Date(),
         },
