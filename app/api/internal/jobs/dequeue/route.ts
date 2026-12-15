@@ -3,7 +3,7 @@ import { logger, formatApiError } from "@/lib/logger";
 import { db } from "@/lib/db";
 import { sql } from "drizzle-orm";
 import { ok, fail } from "@/types/api";
-import { verifyHostTokenWithNonce } from "@/lib/jwt";
+import { verifyHostTokenWithNonceIdentity } from "@/lib/jwt";
 import { deleteFile } from "@/lib/supabase";
 import { extractKeyFromUrl } from "@/lib/storage-shared";
 import { ENABLED_JOB_TYPES, normalizeJobType } from "@/lib/job-catalog";
@@ -34,9 +34,14 @@ type DequeuedRow = Record<string, unknown> & {
 };
 
 export async function POST(req: Request) {
-  if (!(await verifyHostTokenWithNonce(req, "/api/internal/jobs/dequeue"))) {
+  const hostAuth = await verifyHostTokenWithNonceIdentity(
+    req,
+    "/api/internal/jobs/dequeue",
+  );
+  if (!hostAuth.ok) {
     return NextResponse.json(fail("Unauthorized", 401), { status: 401 });
   }
+  const hostId = hostAuth.hostId;
 
   try {
     let acceptedTypes: string[] = [...ENABLED_JOB_TYPES];
@@ -98,6 +103,7 @@ export async function POST(req: Request) {
         attempts = attempts + 1,
         lease_token = NULL,
         lease_expires_at = NULL,
+        leased_host_id = NULL,
         compute_started_at = NULL,
         last_heartbeat_at = NULL,
         compute_mode = NULL,
@@ -133,6 +139,7 @@ export async function POST(req: Request) {
             started_at = COALESCE(j.started_at, NOW()),
             lease_token = gen_random_uuid()::text,
             lease_expires_at = NOW() + INTERVAL '5 minutes',
+            leased_host_id = ${hostId},
             updated_at = NOW()
           FROM next_job nj
           WHERE j.id = nj.id

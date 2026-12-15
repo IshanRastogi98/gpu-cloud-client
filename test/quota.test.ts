@@ -188,6 +188,7 @@ describe("quota, upload_grants & storage reaper (F4, F6, F8, F13)", () => {
   });
 
   it("4. complete decrements quota strictly once and blocks retry on purged input (F6)", async () => {
+    const leaseToken = crypto.randomUUID();
     const [job] = await db
       .insert(jobs)
       .values({
@@ -197,6 +198,9 @@ describe("quota, upload_grants & storage reaper (F4, F6, F8, F13)", () => {
         fileSize: 5_000_000,
         inputUrl: `https://x.supabase.co/storage/v1/object/sign/uploads/uploads/${testUserId}/video-encoding/${crypto.randomUUID()}.mp4`,
         status: "processing",
+        leaseToken,
+        leasedHostId: 1,
+        leaseExpiresAt: new Date(Date.now() + 5 * 60_000),
         startedAt: new Date(Date.now() - 120_000),
       })
       .returning();
@@ -213,7 +217,7 @@ describe("quota, upload_grants & storage reaper (F4, F6, F8, F13)", () => {
           "content-type": "application/json",
           authorization: `Bearer ${mintHostJwt("/api/jobs/:id/complete")}`,
         },
-        body: JSON.stringify({ status: "failed" }),
+        body: JSON.stringify({ status: "failed", leaseToken }),
       }),
       { params: Promise.resolve({ id: String(job.id) }) },
     );

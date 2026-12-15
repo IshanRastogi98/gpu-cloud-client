@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getResultUploadUrl, getFinalUrl } from "@/lib/supabase";
 import { logger, formatApiError } from "@/lib/logger";
 import { fail, ok } from "@/types/api";
-import { verifyHostTokenWithNonce } from "@/lib/jwt";
+import { verifyHostTokenWithNonceIdentity } from "@/lib/jwt";
 import { db } from "@/lib/db";
 import { jobs } from "@/drizzle/schema";
 import { eq, sql } from "drizzle-orm";
@@ -18,7 +18,7 @@ const UploadSchema = z
   .object({
     fileName: z.string().min(1),
     fileSize: z.number().int().positive().max(MAX_RESULTS_BYTES),
-    leaseToken: z.string().min(1).optional(),
+    leaseToken: z.string().min(1),
   })
   .strict();
 
@@ -26,14 +26,14 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  if (
-    !(await verifyHostTokenWithNonce(
-      req,
-      "/api/internal/jobs/:id/presign/upload",
-    ))
-  ) {
+  const hostAuth = await verifyHostTokenWithNonceIdentity(
+    req,
+    "/api/internal/jobs/:id/presign/upload",
+  );
+  if (!hostAuth.ok) {
     return NextResponse.json(fail("Unauthorized", 401), { status: 401 });
   }
+  const hostId = hostAuth.hostId;
 
   try {
     const { id } = await params;
@@ -72,6 +72,7 @@ export async function POST(
         email: jobs.email,
         status: jobs.status,
         leaseToken: jobs.leaseToken,
+        leasedHostId: jobs.leasedHostId,
       })
       .from(jobs)
       .where(eq(jobs.id, jobId))
@@ -84,7 +85,9 @@ export async function POST(
     }
     if (
       preflight.status !== "processing" ||
-      (preflight.leaseToken !== null && preflight.leaseToken !== leaseToken)
+      preflight.leaseToken === null ||
+      preflight.leaseToken !== leaseToken ||
+      preflight.leasedHostId !== hostId
     ) {
       return NextResponse.json(
         fail("Lease expired, reclaimed, or job not processing", 409),
@@ -94,16 +97,14 @@ export async function POST(
 
     // Sign before DB commit with unique presignOpId; signing failures leave DB untouched (P3V8-1)
     const presignOpId = randomUUID();
-    const key = `results/${preflight.email}/${jobId}/${leaseToken ?? "legacy"}-${presignOpId}.${ext}`;
+    const key = `results/${preflight.email}/${jobId}/${leaseToken}-${presignOpId}.${ext}`;
     const signedUrl = await getResultUploadUrl(key);
     const finalUrl = getFinalUrl(key, "results");
     const expiresAtIso = new Date(
       Date.now() + SUPABASE_UPLOAD_URL_TTL_MS,
     ).toISOString();
 
-    const leaseMatchSql = leaseToken
-      ? sql`(lease_token = ${leaseToken} OR lease_token IS NULL)`
-      : sql`lease_token IS NULL`;
+    const leaseMatchSql = sql`(lease_token = ${leaseToken} AND leased_host_id = ${hostId})`;
 
     // Dependency-ordered atomic CTE: pre (FOR UPDATE) -> res (quota) -> upd (jobs) (P3V7-1, P3V8-3, P3V9-2)
     const cteResult = await db.execute<{

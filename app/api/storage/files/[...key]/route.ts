@@ -10,9 +10,18 @@ import {
 } from "@/lib/supabase";
 import { ok, fail } from "@/types/api";
 import { jobs, storageUsage } from "@/drizzle/schema";
-import { and, eq, like, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, like, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { getUserByEmail } from "@/lib/user";
+
+import { or } from "drizzle-orm";
+
+function orUrlMatch(fileKey: string) {
+  return or(
+    like(jobs.inputUrl, `%${fileKey}`),
+    like(jobs.outputUrl, `%${fileKey}`),
+  );
+}
 
 function getOwnedBucketKind(
   fileKey: string,
@@ -65,8 +74,8 @@ export async function DELETE(
     const blockingJob = await db.query.jobs.findFirst({
       where: and(
         eq(jobs.email, email),
-        ne(jobs.status, "completed"),
-        like(jobs.inputUrl, `%${fileKey}`),
+        inArray(jobs.status, ["queued", "starting", "processing"]),
+        orUrlMatch(fileKey),
       ),
     });
     if (blockingJob) {
@@ -93,6 +102,34 @@ export async function DELETE(
     const fileSize = fileObj?.metadata?.size ?? 0;
 
     await deleteFile(bucketKind, fileKey);
+
+    if (bucketKind === "uploads") {
+      await db
+        .update(jobs)
+        .set({ inputDeletedAt: new Date(), updatedAt: new Date() })
+        .where(
+          and(
+            eq(jobs.email, email),
+            like(jobs.inputUrl, `%${fileKey}`),
+            isNull(jobs.inputDeletedAt),
+          ),
+        );
+    } else if (bucketKind === "results") {
+      await db
+        .update(jobs)
+        .set({
+          outputUrl: null,
+          resultSize: null,
+          outputCleanupAfter: null,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(jobs.email, email),
+            like(jobs.outputUrl, `%${fileKey}`),
+          ),
+        );
+    }
 
     if (fileSize > 0) {
       const updateField =

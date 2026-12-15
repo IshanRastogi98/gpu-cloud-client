@@ -296,6 +296,7 @@ describe("CH_004 Phase 3 — Job Catalog, Lease Fencing, Cancel & CPU Discount",
           jobType: "video-encoding",
           status: "processing",
           leaseToken,
+          leasedHostId: 1,
           leaseExpiresAt: new Date(Date.now() + 5 * 60 * 1000),
           inputUrl: `https://x.supabase.co/storage/v1/object/sign/uploads/uploads/${quotaEmail}/${crypto.randomUUID()}.mp4`,
         })

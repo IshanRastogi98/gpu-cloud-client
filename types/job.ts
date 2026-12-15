@@ -46,6 +46,7 @@ export interface Job {
   computeMode?: "gpu" | "cpu" | null;
   effectiveRatePaise?: number | null;
   computeStartedAt?: string | null;
+  accumulatedComputeSeconds?: number;
   cancelledAt?: string | null;
   errorMessage?: string | null;
   durationSec?: number | null;

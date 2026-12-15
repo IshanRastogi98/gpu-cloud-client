@@ -4,11 +4,8 @@ import { auth } from "@/app/api/auth/[...nextauth]/route";
 import { db } from "@/lib/db";
 import { jobs, storageUsage } from "@/drizzle/schema";
 import { ok, fail } from "@/types/api";
-import { eq, sql } from "drizzle-orm";
-import {
-  deleteFile,
-  getObjectInfo,
-} from "@/lib/supabase";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { deleteFile, getObjectInfo } from "@/lib/supabase";
 import { extractKeyFromUrl } from "@/lib/storage-shared";
 
 export async function POST(
@@ -38,7 +35,7 @@ export async function POST(
     }
 
     const job = rows[0];
-    if (job.email !== session.user.email.toLowerCase().trim()) {
+    if (job.email.toLowerCase().trim() !== session.user.email.toLowerCase().trim()) {
       return NextResponse.json(fail("Unauthorized", 401), { status: 401 });
     }
 
@@ -46,6 +43,21 @@ export async function POST(
       return NextResponse.json(fail("Job already completed", 400), {
         status: 400,
       });
+    }
+
+    if (job.status !== "failed") {
+      return NextResponse.json(
+        fail(`Job cannot be retried from status '${job.status}'`, 409),
+        { status: 409 },
+      );
+    }
+
+    // Serialize against in-flight delete-job-output or pending reaper cleanup (Rev6 P5-1)
+    if (job.outputCleanupAfter !== null) {
+      return NextResponse.json(
+        fail("Output cleanup in progress; retry momentarily", 409),
+        { status: 409 },
+      );
     }
 
     // Cannot retry if input was already purged on completion/failure (F6)
@@ -65,41 +77,70 @@ export async function POST(
       );
     }
 
-    if (job.status === "failed") {
-      if (job.outputUrl && job.outputUrl.length > 0) {
-        try {
-          const outKey = extractKeyFromUrl(job.outputUrl);
-          const outInfo = await getObjectInfo("results", outKey);
-          await deleteFile("results", outKey);
-
-          if (outInfo && outInfo.size > 0) {
-            await db
-              .update(storageUsage)
-              .set({
-                resultsUsedBytes: sql`GREATEST(0, COALESCE(${storageUsage.resultsUsedBytes}, 0) - ${outInfo.size})`,
-              })
-              .where(eq(storageUsage.email, job.email));
-          }
-        } catch (cleanupErr) {
-          logger.error(formatApiError(req, cleanupErr), "[jobs/retry cleanup]");
-        }
+    let measuredOutBytes = 0;
+    if (job.outputUrl && job.outputUrl.length > 0) {
+      const outKey = extractKeyFromUrl(job.outputUrl);
+      if (job.resultSize === null) {
+        const outInfo = await getObjectInfo("results", outKey);
+        measuredOutBytes = outInfo?.size ?? 0;
       }
-
-      await db
-        .update(jobs)
-        .set({
-          status: "queued",
-          outputUrl: null,
-          progress: 0,
-          updatedAt: new Date(),
-          queueProgress: 0,
-          validationProgress: 0,
-          gpuProgress: 0,
-          renderProgress: 0,
-          packagingProgress: 0,
-        })
-        .where(eq(jobs.id, jobId));
+      await deleteFile("results", outKey);
     }
+
+    // Atomically require status = 'failed' and output_cleanup_after IS NULL, clearing stale resultSize
+    const requeued = await db.execute<{
+      dec_bytes: number;
+      email: string;
+    }>(sql`
+      WITH old AS (
+        SELECT id, email, result_size
+        FROM jobs
+        WHERE id = ${jobId}
+          AND status = 'failed'
+          AND output_cleanup_after IS NULL
+          AND input_deleted_at IS NULL
+        FOR UPDATE
+      ),
+      upd AS (
+        UPDATE jobs j
+        SET
+          status = 'queued',
+          output_url = NULL,
+          result_size = NULL,
+          output_presign_expires_at = NULL,
+          output_cleanup_after = NULL,
+          progress = 0,
+          updated_at = NOW(),
+          queue_progress = 0,
+          validation_progress = 0,
+          gpu_progress = 0,
+          render_progress = 0,
+          packaging_progress = 0
+        FROM old
+        WHERE j.id = old.id
+        RETURNING old.email AS email, GREATEST(0, COALESCE(old.result_size, ${measuredOutBytes}, 0))::bigint AS dec_bytes
+      ),
+      quota_dec AS (
+        UPDATE storage_usage su
+        SET results_used_bytes = GREATEST(0, COALESCE(su.results_used_bytes, 0) - u.dec_bytes)
+        FROM upd u
+        WHERE lower(su.email) = lower(u.email)
+          AND u.dec_bytes > 0
+      )
+      SELECT email, dec_bytes FROM upd;
+    `);
+
+    if (requeued.rows.length === 0) {
+      return NextResponse.json(
+        fail("Output cleanup in progress or job state changed; retry momentarily", 409),
+        { status: 409 },
+      );
+    }
+
+    // Keep unused imports silent if any — none left (using db.execute CTE)
+    void and;
+    void isNull;
+    void storageUsage;
 
     return NextResponse.json(ok({ jobId: job.id }, "Job queued", 200), {
       status: 200,

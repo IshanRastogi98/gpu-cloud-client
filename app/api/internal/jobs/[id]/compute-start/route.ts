@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { logger, formatApiError } from "@/lib/logger";
 import { db } from "@/lib/db";
 import { ok, fail } from "@/types/api";
-import { verifyHostTokenWithNonce } from "@/lib/jwt";
+import { verifyHostTokenWithNonceIdentity } from "@/lib/jwt";
 import { HOURLY_RATE_PAISE } from "@/lib/container-lifecycle";
 import { computeEffectiveRatePaise } from "@/lib/job-catalog";
 import { sql } from "drizzle-orm";
@@ -19,14 +19,14 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  if (
-    !(await verifyHostTokenWithNonce(
-      req,
-      "/api/internal/jobs/:id/compute-start",
-    ))
-  ) {
+  const hostAuth = await verifyHostTokenWithNonceIdentity(
+    req,
+    "/api/internal/jobs/:id/compute-start",
+  );
+  if (!hostAuth.ok) {
     return NextResponse.json(fail("Unauthorized", 401), { status: 401 });
   }
+  const hostId = hostAuth.hostId;
 
   try {
     const { id } = await params;
@@ -66,6 +66,7 @@ export async function POST(
         updated_at = NOW()
       WHERE id = ${jobId}
         AND lease_token = ${leaseToken}
+        AND leased_host_id = ${hostId}
         AND status IN ('starting', 'processing')
       RETURNING id, status, compute_started_at, effective_rate_paise;
     `);

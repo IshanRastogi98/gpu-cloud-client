@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo } from "react";
 import axios from "axios";
 import { toast } from "sonner";
 import { logger } from "@/lib/logger";
@@ -10,9 +10,12 @@ import type { Job } from "@/types/job";
 import { JobList } from "./JobList";
 import { SubmitJobForm } from "./SubmitJobForm";
 
+type JobFilter = "all" | "active" | "completed" | "ended";
+
 export function JobsPage() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState<JobFilter>("all");
 
   const fetchJobs = useCallback(async () => {
     try {
@@ -37,9 +40,26 @@ export function JobsPage() {
   useVisibleInterval(fetchJobs, 5000);
 
   const activeCount = jobs.filter((j) =>
-    ["pending", "queued", "processing"].includes(j.status),
+    ["pending", "queued", "starting", "processing"].includes(j.status),
   ).length;
   const completedCount = jobs.filter((j) => j.status === "completed").length;
+
+  const filteredJobs = useMemo(() => {
+    switch (filter) {
+      case "active":
+        return jobs.filter((j) =>
+          ["pending", "queued", "starting", "processing"].includes(j.status),
+        );
+      case "completed":
+        return jobs.filter((j) => j.status === "completed");
+      case "ended":
+        return jobs.filter((j) =>
+          ["cancelled", "failed"].includes(j.status),
+        );
+      default:
+        return jobs;
+    }
+  }, [jobs, filter]);
 
   return (
     <div className="space-y-6">
@@ -91,7 +111,7 @@ export function JobsPage() {
       </div>
 
       <section className="gpu-panel rounded-[16px] p-5">
-        <div className="mb-4 flex items-center justify-between gap-2">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-[15px] font-semibold text-zinc-100">
               Your job queue
@@ -100,8 +120,32 @@ export function JobsPage() {
               Expand any row to view pipeline stages, parameters, or errors.
             </p>
           </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                { id: "all", label: "All" },
+                { id: "active", label: "Active" },
+                { id: "completed", label: "Completed" },
+                { id: "ended", label: "Cancelled / Failed" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilter(tab.id)}
+                className={`rounded-lg px-2.5 py-1 text-xs transition-colors ${
+                  filter === tab.id
+                    ? "bg-zinc-100 font-semibold text-zinc-950"
+                    : "border border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:text-zinc-100"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
-        <JobList jobs={jobs} loading={loading} onRefresh={fetchJobs} />
+        <JobList jobs={filteredJobs} loading={loading} onRefresh={fetchJobs} />
       </section>
     </div>
   );

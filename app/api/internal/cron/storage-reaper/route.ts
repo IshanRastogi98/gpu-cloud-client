@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { logger, formatApiError } from "@/lib/logger";
 import { db } from "@/lib/db";
 import { jobs } from "@/drizzle/schema";
-import { sql } from "drizzle-orm";
+import { isNull, sql } from "drizzle-orm";
 import { ok, fail } from "@/types/api";
 import { verifyCronSecret } from "@/lib/cron-auth";
 import {
@@ -10,8 +10,10 @@ import {
   UPLOADS_BUCKET,
   RESULTS_BUCKET,
   deleteFile,
+  getObjectInfo,
 } from "@/lib/supabase";
 import { extractKeyFromUrl } from "@/lib/storage-shared";
+import { finalizeClaimedOutputCleanup } from "@/lib/terminal-output-cleanup";
 
 const MAX_DELETIONS_PER_RUN = 50;
 const ORPHAN_MIN_AGE_MS = 2 * 60 * 60 * 1000;
@@ -48,10 +50,11 @@ export async function GET(req: Request) {
     `);
     const refundedGrants = expiredRefund.rows[0]?.refunded_grants ?? 0;
 
-    // 2. Paginated cursor-based Supabase scan for unreferenced objects older than 2 hours
+    // 2. Paginated cursor-based Supabase scan for unreferenced or already-purged uploads >2h
     const referencedRows = await db
       .select({ inputUrl: jobs.inputUrl })
-      .from(jobs);
+      .from(jobs)
+      .where(isNull(jobs.inputDeletedAt));
     const referencedUrls = referencedRows
       .map((r) => r.inputUrl)
       .filter((u): u is string => typeof u === "string" && u.length > 0);
@@ -89,7 +92,6 @@ export async function GET(req: Request) {
       cursor = data?.nextCursor ?? undefined;
     } while (cursor && orphanKeys.length < MAX_DELETIONS_PER_RUN);
 
-    // Dry-run audit log before executing capped deletions
     logger.info(
       { candidateCount: orphanKeys.length, candidates: orphanKeys },
       "[cron/storage-reaper] Orphan deletion audit",
@@ -108,12 +110,12 @@ export async function GET(req: Request) {
       }
     }
 
-    // 3. Reconcile storage_usage.uploads_used_bytes to active jobs + active unexpired grants
+    // 3. Reconcile BOTH uploads_used_bytes and results_used_bytes to DB authoritative state (F8, Rev7)
     const reconciled = await db.execute(sql`
-      WITH active_jobs AS (
+      WITH active_upload_jobs AS (
         SELECT email, COALESCE(SUM(COALESCE(file_size, 0)), 0) AS total
         FROM jobs
-        WHERE status IN ('queued', 'starting', 'processing', 'running')
+        WHERE status IN ('queued', 'starting', 'processing', 'running', 'failed')
           AND input_deleted_at IS NULL
         GROUP BY email
       ),
@@ -124,70 +126,99 @@ export async function GET(req: Request) {
           AND expires_at > NOW()
         GROUP BY email
       ),
+      active_results AS (
+        SELECT email, COALESCE(SUM(GREATEST(0, COALESCE(result_size, 0))), 0) AS total
+        FROM jobs
+        WHERE output_url IS NOT NULL
+          AND (
+            status IN ('completed', 'queued', 'starting', 'processing', 'running')
+            OR (status IN ('failed', 'cancelled') AND output_cleanup_after IS NOT NULL)
+          )
+        GROUP BY email
+      ),
       expected AS (
         SELECT
           su.email,
-          COALESCE(aj.total, 0) + COALESCE(ag.total, 0) AS expected_bytes
+          (COALESCE(aj.total, 0) + COALESCE(ag.total, 0))::bigint AS expected_uploads_bytes,
+          COALESCE(ar.total, 0)::bigint AS expected_results_bytes
         FROM storage_usage su
-        LEFT JOIN active_jobs aj ON aj.email = su.email
+        LEFT JOIN active_upload_jobs aj ON aj.email = su.email
         LEFT JOIN active_grants ag ON ag.email = su.email
+        LEFT JOIN active_results ar ON ar.email = su.email
       )
       UPDATE storage_usage su
-      SET uploads_used_bytes = e.expected_bytes
+      SET
+        uploads_used_bytes = e.expected_uploads_bytes,
+        results_used_bytes = e.expected_results_bytes
       FROM expected e
       WHERE su.email = e.email
-        AND COALESCE(su.uploads_used_bytes, 0) <> e.expected_bytes;
+        AND (
+          COALESCE(su.uploads_used_bytes, 0) <> e.expected_uploads_bytes
+          OR COALESCE(su.results_used_bytes, 0) <> e.expected_results_bytes
+        );
     `);
 
-    // 4. Process async cancelled-job result cleanup outbox once presigned PUT URLs have expired (P3V3-5)
-    const pendingResultCleanups = await db.execute<{
+    // 4. Atomically claim & process pending output cleanups; retain URL/size/quota if Supabase delete fails (Rev7 P5-1)
+    const claimedResultCleanups = await db.execute<{
       id: number;
       email: string;
       output_url: string | null;
       result_size: number | null;
     }>(sql`
-      SELECT id, email, output_url, result_size
-      FROM jobs
-      WHERE output_cleanup_after IS NOT NULL
-        AND output_cleanup_after <= NOW()
-      LIMIT ${MAX_DELETIONS_PER_RUN};
+      WITH candidates AS (
+        SELECT id
+        FROM jobs
+        WHERE output_cleanup_after IS NOT NULL
+          AND output_cleanup_after <= NOW()
+        ORDER BY output_cleanup_after ASC
+        LIMIT ${MAX_DELETIONS_PER_RUN}
+        FOR UPDATE SKIP LOCKED
+      )
+      UPDATE jobs j
+      SET
+        output_cleanup_after = NOW() + INTERVAL '60 seconds',
+        updated_at = NOW()
+      FROM candidates c
+      WHERE j.id = c.id
+      RETURNING j.id, j.email, j.output_url, j.result_size;
     `);
 
     let cleanedCancelledResults = 0;
-    for (const row of pendingResultCleanups.rows) {
+    for (const row of claimedResultCleanups.rows) {
+      let measuredBytes = 0;
       if (row.output_url) {
         try {
           const key = extractKeyFromUrl(row.output_url);
+          if (row.result_size === null) {
+            const info = await getObjectInfo("results", key);
+            measuredBytes = info?.size ?? 0;
+          }
           await deleteFile("results", key);
         } catch (delErr) {
           logger.warn(
             { err: delErr, jobId: row.id },
-            "[cron/storage-reaper] Failed to delete cancelled job result",
+            "[cron/storage-reaper] Failed to delete job result; retaining reference for retry",
           );
+          await db.execute(sql`
+            UPDATE jobs
+            SET
+              output_cleanup_after = NOW() + INTERVAL '30 seconds',
+              updated_at = NOW()
+            WHERE id = ${row.id};
+          `);
+          continue;
         }
       }
 
-      const refundBytes = Math.max(0, Number(row.result_size ?? 0));
-      await db.execute(sql`
-        WITH cleared AS (
-          UPDATE jobs
-          SET
-            output_url = NULL,
-            result_size = NULL,
-            output_cleanup_after = NULL,
-            output_presign_expires_at = NULL,
-            updated_at = NOW()
-          WHERE id = ${row.id}
-            AND output_cleanup_after IS NOT NULL
-          RETURNING email
-        )
-        UPDATE storage_usage su
-        SET results_used_bytes = GREATEST(0, COALESCE(su.results_used_bytes, 0) - ${refundBytes})
-        FROM cleared c
-        WHERE su.email = c.email
-          AND ${refundBytes} > 0;
-      `);
-      cleanedCancelledResults++;
+      const finalized = await finalizeClaimedOutputCleanup({
+        jobId: row.id,
+        claimedOutputUrl: row.output_url,
+        measuredBytes,
+        clearPresignExpiresAt: true,
+      });
+      if (finalized.cleaned) {
+        cleanedCancelledResults++;
+      }
     }
 
     // 5. Exact-key orphan sweep on results/ for slow in-flight uploads or superseded retries >3h old (P3V5-5, P3V6-5)
@@ -197,7 +228,7 @@ export async function GET(req: Request) {
       WHERE output_url IS NOT NULL
         AND (
           status IN ('completed', 'queued', 'starting', 'processing', 'running')
-          OR (status = 'cancelled' AND output_cleanup_after IS NOT NULL AND output_cleanup_after > NOW())
+          OR (status IN ('failed', 'cancelled') AND output_cleanup_after IS NOT NULL AND output_cleanup_after > NOW())
         );
     `);
 
@@ -289,4 +320,3 @@ export async function GET(req: Request) {
     });
   }
 }
-

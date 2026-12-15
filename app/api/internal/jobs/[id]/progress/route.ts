@@ -2,14 +2,17 @@ import { NextResponse } from "next/server";
 import { logger, formatApiError } from "@/lib/logger";
 import { db } from "@/lib/db";
 import { jobs } from "@/drizzle/schema";
-import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { ok, fail } from "@/types/api";
-import { verifyHostToken, verifyHostTokenWithNonce } from "@/lib/jwt";
+import {
+  verifyHostToken,
+  verifyHostTokenWithNonceIdentity,
+} from "@/lib/jwt";
 import { z } from "zod";
 
 const ProgressSchema = z
   .object({
-    leaseToken: z.string().min(1).optional(),
+    leaseToken: z.string().min(1),
     status: z.enum(["starting", "processing"]).optional(),
     queue_progress: z.number().int().min(0).max(100).optional(),
     validation_progress: z.number().int().min(0).max(100).optional(),
@@ -60,9 +63,14 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  if (!(await verifyHostTokenWithNonce(req, "/api/internal/jobs/:id/progress"))) {
+  const hostAuth = await verifyHostTokenWithNonceIdentity(
+    req,
+    "/api/internal/jobs/:id/progress",
+  );
+  if (!hostAuth.ok) {
     return NextResponse.json(fail("Unauthorized", 401), { status: 401 });
   }
+  const hostId = hostAuth.hostId;
 
   try {
     const { id } = await params;
@@ -124,10 +132,6 @@ export async function POST(
         ? ["queued", "starting"]
         : ["starting", "processing"];
 
-    const leaseCondition = data.leaseToken
-      ? eq(jobs.leaseToken, data.leaseToken)
-      : isNull(jobs.leaseToken);
-
     const updated = await db
       .update(jobs)
       .set(updatePayload)
@@ -135,7 +139,8 @@ export async function POST(
         and(
           eq(jobs.id, jobId),
           inArray(jobs.status, allowedFromStatuses),
-          or(leaseCondition, isNull(jobs.leaseToken)),
+          eq(jobs.leaseToken, data.leaseToken),
+          eq(jobs.leasedHostId, hostId),
         ),
       )
       .returning({ id: jobs.id, status: jobs.status });

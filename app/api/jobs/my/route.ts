@@ -27,7 +27,7 @@ export async function GET(req: Request) {
       id: r.id,
       email: r.email,
       jobName: r.jobName ?? "",
-      jobType: (r.jobType ?? "Video Rendering") as Job["jobType"],
+      jobType: (r.jobType ?? "video-encoding") as Job["jobType"],
       fileSize: r.fileSize ?? 0,
       status: (r.status ?? "queued") as Job["status"],
       progress: r.progress ?? 0,
@@ -44,6 +44,13 @@ export async function GET(req: Request) {
       completedAt: r.completedAt?.toISOString() ?? null,
       updatedAt: r.updatedAt?.toISOString() ?? "",
       downloadedAt: r.downloadedAt?.toISOString() ?? null,
+      params: (r.params as Record<string, unknown> | null) ?? null,
+      computeMode: (r.computeMode as "gpu" | "cpu" | null) ?? null,
+      effectiveRatePaise: r.effectiveRatePaise ?? null,
+      computeStartedAt: r.computeStartedAt?.toISOString() ?? null,
+      accumulatedComputeSeconds: r.accumulatedComputeSeconds ?? 0,
+      cancelledAt: r.cancelledAt?.toISOString() ?? null,
+      resultSize: r.resultSize ?? null,
     }));
 
     return NextResponse.json(ok(data, "Jobs fetched"), { status: 200 });
@@ -54,4 +61,3 @@ export async function GET(req: Request) {
     });
   }
 }
-

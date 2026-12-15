@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getJobDownloadUrl } from "@/lib/supabase";
 import { logger, formatApiError } from "@/lib/logger";
 import { fail, ok } from "@/types/api";
-import { verifyHostToken } from "@/lib/jwt";
+import { verifyHostTokenWithIdentity } from "@/lib/jwt";
 import { db } from "@/lib/db";
 import { jobs } from "@/drizzle/schema";
 import { eq, and, inArray } from "drizzle-orm";
@@ -12,9 +12,14 @@ export async function GET(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  if (!verifyHostToken(req, "/api/internal/jobs/:id/presign/download")) {
+  const hostAuth = verifyHostTokenWithIdentity(
+    req,
+    "/api/internal/jobs/:id/presign/download",
+  );
+  if (!hostAuth.ok) {
     return NextResponse.json(fail("Unauthorized", 401), { status: 401 });
   }
+  const hostId = hostAuth.hostId;
 
   try {
     const { id } = await params;
@@ -26,12 +31,19 @@ export async function GET(
     const leaseToken =
       req.headers.get("x-lease-token") ??
       new URL(req.url).searchParams.get("leaseToken");
+    if (!leaseToken || leaseToken.trim().length === 0) {
+      return NextResponse.json(
+        fail("Lease token is required", 409),
+        { status: 409 },
+      );
+    }
 
     const [job] = await db
       .select({
         inputUrl: jobs.inputUrl,
         status: jobs.status,
         leaseToken: jobs.leaseToken,
+        leasedHostId: jobs.leasedHostId,
       })
       .from(jobs)
       .where(
@@ -49,9 +61,13 @@ export async function GET(
       );
     }
 
-    if (job.leaseToken !== null && job.leaseToken !== leaseToken) {
+    if (
+      job.leaseToken === null ||
+      job.leaseToken !== leaseToken ||
+      job.leasedHostId !== hostId
+    ) {
       return NextResponse.json(
-        fail("Lease expired or reclaimed", 409),
+        fail("Lease expired, reclaimed, or owned by another host", 409),
         { status: 409 },
       );
     }

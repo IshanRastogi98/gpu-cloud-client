@@ -6,14 +6,14 @@ import { eq, sql } from "drizzle-orm";
 import { ok, fail } from "@/types/api";
 import { deleteFile } from "@/lib/supabase";
 import { extractKeyFromUrl } from "@/lib/storage-shared";
-import { verifyHostTokenWithNonce } from "@/lib/jwt";
+import { verifyHostTokenWithNonceIdentity } from "@/lib/jwt";
 import { HOURLY_RATE_PAISE, SESSION_CAP_MINUTES } from "@/lib/container-lifecycle";
 import { z } from "zod";
 
 const CompleteJobSchema = z
   .object({
     status: z.enum(["completed", "failed"]),
-    leaseToken: z.string().min(1).optional(),
+    leaseToken: z.string().min(1),
   })
   .strict();
 
@@ -21,9 +21,14 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  if (!(await verifyHostTokenWithNonce(req, "/api/jobs/:id/complete"))) {
+  const hostAuth = await verifyHostTokenWithNonceIdentity(
+    req,
+    "/api/jobs/:id/complete",
+  );
+  if (!hostAuth.ok) {
     return NextResponse.json(fail("Unauthorized", 401), { status: 401 });
   }
+  const hostId = hostAuth.hostId;
 
   try {
     const { id } = await params;
@@ -44,9 +49,7 @@ export async function POST(
     const completedAt = new Date();
     const completedAtIso = completedAt.toISOString();
 
-    const leaseMatchSql = leaseToken
-      ? sql`(j.lease_token = ${leaseToken} OR j.lease_token IS NULL)`
-      : sql`j.lease_token IS NULL`;
+    const leaseMatchSql = sql`(j.lease_token = ${leaseToken} AND j.leased_host_id = ${hostId})`;
 
     // Atomic single-roundtrip completion, lease fencing, quota cleanup, and compute-interval billing
     const updateResult = await db.execute<{
@@ -169,7 +172,11 @@ export async function POST(
     const row = updateResult.rows[0];
     if (!row) {
       const [existing] = await db
-        .select({ status: jobs.status, leaseToken: jobs.leaseToken })
+        .select({
+          status: jobs.status,
+          leaseToken: jobs.leaseToken,
+          leasedHostId: jobs.leasedHostId,
+        })
         .from(jobs)
         .where(eq(jobs.id, jobId))
         .limit(1);
@@ -179,7 +186,9 @@ export async function POST(
       }
       if (
         existing.status === "cancelled" ||
-        (existing.leaseToken !== null && existing.leaseToken !== leaseToken)
+        existing.leaseToken === null ||
+        existing.leaseToken !== leaseToken ||
+        existing.leasedHostId !== hostId
       ) {
         return NextResponse.json(
           fail("Job cancelled or lease reclaimed", 409),

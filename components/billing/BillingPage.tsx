@@ -15,6 +15,7 @@ import { WalletTransactionTable } from "./WalletTransactionTable";
 export function BillingPage() {
   const { data: session } = useSession();
   const [balance, setBalance] = useState<number>(0);
+  const [debtPaise, setDebtPaise] = useState<number>(0);
   const [usedComputeMinutes, setUsedComputeMinutes] = useState<number>(0);
   const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
   const [page, setPage] = useState(1);
@@ -27,9 +28,9 @@ export function BillingPage() {
     if (!session?.user?.email) return;
     try {
       const [balanceRes, usedComputeMinutesRes] = await Promise.allSettled([
-        axios.get<ApiResponse<{ creditsBalancePaise: number }>>(
-          "/api/user/balance",
-        ),
+        axios.get<
+          ApiResponse<{ creditsBalancePaise: number; debtPaise?: number }>
+        >("/api/user/balance"),
         axios.get<ApiResponse<{ usedComputeMinutes: number }>>(
           "/api/user/total-compute-minutes",
         ),
@@ -38,6 +39,7 @@ export function BillingPage() {
       const balanceError = getErrorMessage(balanceRes);
       if (!balanceError && balanceRes.status === "fulfilled") {
         setBalance(balanceRes.value.data.data?.creditsBalancePaise ?? 0);
+        setDebtPaise(balanceRes.value.data.data?.debtPaise ?? 0);
       }
 
       const usedComputeMinutesError = getErrorMessage(usedComputeMinutesRes);
@@ -90,9 +92,9 @@ export function BillingPage() {
     if (!session?.user?.email) return;
     let active = true;
     Promise.allSettled([
-      axios.get<ApiResponse<{ creditsBalancePaise: number }>>(
-        "/api/user/balance",
-      ),
+      axios.get<
+        ApiResponse<{ creditsBalancePaise: number; debtPaise?: number }>
+      >("/api/user/balance"),
       axios.get<ApiResponse<{ usedComputeMinutes: number }>>(
         "/api/user/total-compute-minutes",
       ),
@@ -102,6 +104,7 @@ export function BillingPage() {
         const balanceError = getErrorMessage(balanceRes);
         if (!balanceError && balanceRes.status === "fulfilled") {
           setBalance(balanceRes.value.data.data?.creditsBalancePaise ?? 0);
+          setDebtPaise(balanceRes.value.data.data?.debtPaise ?? 0);
         }
         const usedComputeMinutesError = getErrorMessage(usedComputeMinutesRes);
         if (
@@ -175,6 +178,7 @@ export function BillingPage() {
 
       <WalletSummary
         balance={balance}
+        debtPaise={debtPaise}
         usedComputeMinutes={usedComputeMinutes}
         loading={loading}
         onTopUp={() => setIsTopUpOpen(true)}

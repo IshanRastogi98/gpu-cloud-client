@@ -172,6 +172,16 @@ export async function POST(req: Request) {
         { status: 201 },
       );
     } catch (insertErr: unknown) {
+      // Rollback reserved upload quota cleanly so failed inserts never leak storage_usage
+      await deleteFile("uploads", fileKey).catch(() => {});
+      await db
+        .update(storageUsage)
+        .set({
+          uploadsUsedBytes: sql`GREATEST(0, COALESCE(${storageUsage.uploadsUsedBytes}, 0) - ${verifiedSize})`,
+        })
+        .where(eq(storageUsage.email, email))
+        .catch(() => {});
+
       const pgErr = insertErr as { cause?: { code?: string } };
       if (pgErr.cause?.code === "23505") {
         return NextResponse.json(

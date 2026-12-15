@@ -103,6 +103,7 @@ export const jobs = pgTable(
     params: jsonb("params"),
     leaseToken: text("lease_token"),
     leaseExpiresAt: timestamp("lease_expires_at", tz),
+    leasedHostId: integer("leased_host_id").references(() => hostNodes.id),
     lastHeartbeatAt: timestamp("last_heartbeat_at", tz),
     computeStartedAt: timestamp("compute_started_at", tz),
     accumulatedComputeSeconds: integer("accumulated_compute_seconds")

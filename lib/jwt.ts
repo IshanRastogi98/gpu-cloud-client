@@ -2,7 +2,6 @@ import jwt from "jsonwebtoken";
 import { randomUUID } from "crypto";
 import { db } from "@/lib/db";
 import { usedJtis } from "@/drizzle/schema";
-import { sql } from "drizzle-orm";
 
 const MIN_SECRET_LENGTH = 32;
 
@@ -156,22 +155,47 @@ export function extractVerifiedHostPayload(
   }
 }
 
+export interface HostAuthResult {
+  ok: boolean;
+  hostId: number;
+}
+
+function resolveHostIdFromPayload(payload: jwt.JwtPayload): number | null {
+  const raw = payload.hostId ?? 1;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed <= 0) return null;
+  return parsed;
+}
+
+export function verifyHostTokenWithIdentity(
+  req: Request,
+  expectedAction: string,
+): HostAuthResult {
+  const payload = extractVerifiedHostPayload(req, expectedAction);
+  if (!payload) return { ok: false, hostId: 0 };
+  const hostId = resolveHostIdFromPayload(payload);
+  if (!hostId) return { ok: false, hostId: 0 };
+  return { ok: true, hostId };
+}
+
 export function verifyHostToken(req: Request, expectedAction: string): boolean {
-  return extractVerifiedHostPayload(req, expectedAction) !== null;
+  return verifyHostTokenWithIdentity(req, expectedAction).ok;
 }
 
 /**
  * Verifies a directional host JWT AND consumes its `jti` nonce in `used_jtis`
  * to prevent replay attacks on non-idempotent POST endpoints.
  */
-export async function verifyHostTokenWithNonce(
+export async function verifyHostTokenWithNonceIdentity(
   req: Request,
   expectedAction: string,
-): Promise<boolean> {
+): Promise<HostAuthResult> {
   const payload = extractVerifiedHostPayload(req, expectedAction);
   if (!payload || typeof payload.jti !== "string" || payload.jti.length === 0) {
-    return false;
+    return { ok: false, hostId: 0 };
   }
+  const hostId = resolveHostIdFromPayload(payload);
+  if (!hostId) return { ok: false, hostId: 0 };
 
   const expiresAt =
     typeof payload.exp === "number"
@@ -184,7 +208,14 @@ export async function verifyHostTokenWithNonce(
     .onConflictDoNothing({ target: usedJtis.jti })
     .returning({ jti: usedJtis.jti });
 
-  return inserted.length > 0;
+  return inserted.length > 0 ? { ok: true, hostId } : { ok: false, hostId: 0 };
+}
+
+export async function verifyHostTokenWithNonce(
+  req: Request,
+  expectedAction: string,
+): Promise<boolean> {
+  return (await verifyHostTokenWithNonceIdentity(req, expectedAction)).ok;
 }
 
 export async function verifyScopedTokenWithNonce(

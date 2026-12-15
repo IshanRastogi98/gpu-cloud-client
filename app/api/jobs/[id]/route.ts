@@ -3,9 +3,9 @@ import { logger, formatApiError } from "@/lib/logger";
 import { auth } from "@/app/api/auth/[...nextauth]/route";
 import { db } from "@/lib/db";
 import { jobs, storageUsage } from "@/drizzle/schema";
-import { eq, and, sql, ne, or, lt } from "drizzle-orm";
+import { eq, and, sql, ne, or, lt, isNull } from "drizzle-orm";
 import { ok, fail } from "@/types/api";
-import { deleteFile } from "@/lib/supabase";
+import { deleteFile, getObjectInfo } from "@/lib/supabase";
 import { extractKeyFromUrl } from "@/lib/storage-shared";
 
 export async function DELETE(
@@ -24,7 +24,10 @@ export async function DELETE(
   }
 
   try {
-    const staleStartingCutoff = new Date(Date.now() - 5 * 60_000);
+    const now = new Date();
+    const staleStartingCutoff = new Date(now.getTime() - 5 * 60_000);
+
+    // Permit deleting stale "starting" rows only when unleased or lease has expired (P5-1)
     const deleted = await db
       .delete(jobs)
       .where(
@@ -34,14 +37,19 @@ export async function DELETE(
           ne(jobs.status, "processing"),
           or(
             ne(jobs.status, "starting"),
-            lt(jobs.updatedAt, staleStartingCutoff),
+            and(
+              lt(jobs.updatedAt, staleStartingCutoff),
+              or(isNull(jobs.leaseToken), lt(jobs.leaseExpiresAt, now)),
+            ),
           ),
         ),
       )
       .returning();
 
     if (!deleted.length) {
-      return NextResponse.json(fail("Job not found", 404), { status: 404 });
+      return NextResponse.json(fail("Job not found or currently active", 404), {
+        status: 404,
+      });
     }
     const deletedJob = deleted[0];
 
@@ -67,6 +75,33 @@ export async function DELETE(
           { err: cleanupErr, jobId },
           "[jobs/[id] DELETE] Failed to remove input object",
         );
+      }
+    }
+
+    // Also clean up results/ object & quota if the deleted job still held a result output
+    if (deletedJob.outputUrl) {
+      let resultBytes = deletedJob.resultSize ?? 0;
+      try {
+        const outKey = extractKeyFromUrl(deletedJob.outputUrl);
+        if (resultBytes <= 0) {
+          const info = await getObjectInfo("results", outKey);
+          resultBytes = info?.size ?? 0;
+        }
+        await deleteFile("results", outKey);
+      } catch (outCleanupErr) {
+        logger.warn(
+          { err: outCleanupErr, jobId },
+          "[jobs/[id] DELETE] Failed to remove output object",
+        );
+      }
+
+      if (resultBytes > 0) {
+        await db
+          .update(storageUsage)
+          .set({
+            resultsUsedBytes: sql`GREATEST(0, COALESCE(${storageUsage.resultsUsedBytes}, 0) - ${resultBytes})`,
+          })
+          .where(eq(storageUsage.email, deletedJob.email));
       }
     }
 
