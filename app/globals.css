@@ -125,6 +125,78 @@
     @apply bg-background text-foreground;
   }
   html {
-    @apply font-sans;
+    @apply font-sans scroll-smooth;
+  }
+}
+
+/* Monochrome GPUCloud surfaces & motion helpers */
+.gpu-panel {
+  background: linear-gradient(180deg, #141418, #101013);
+  border: 1px solid #27272a;
+}
+
+.gpu-auth-card {
+  background: linear-gradient(180deg, #151519, #101013);
+  border: 1px solid #27272a;
+}
+
+@keyframes gpu-float-window {
+  0%, 100% { transform: translateY(0) rotate(1deg); }
+  50% { transform: translateY(-8px) rotate(0.4deg); }
+}
+
+@keyframes gpu-pulse {
+  0%, 100% { opacity: 1; box-shadow: 0 0 14px #fff; }
+  50% { opacity: 0.65; box-shadow: 0 0 5px #fff; }
+}
+
+@keyframes gpu-shimmer {
+  0%, 65%, 100% { transform: translateX(-100%); }
+  80% { transform: translateX(100%); }
+}
+
+@keyframes gpu-dash {
+  to { stroke-dashoffset: -120; }
+}
+
+@keyframes gpu-rail-pulse {
+  0% { box-shadow: 0 0 0 4px rgba(169, 159, 255, 0.125); }
+  70% { box-shadow: 0 0 0 11px rgba(169, 159, 255, 0); }
+  100% { box-shadow: 0 0 0 4px rgba(169, 159, 255, 0); }
+}
+
+.animate-gpu-window {
+  animation: gpu-float-window 8s ease-in-out infinite;
+}
+
+.animate-gpu-window:hover {
+  animation-play-state: paused;
+}
+
+.animate-gpu-pulse {
+  animation: gpu-pulse 2.7s ease-in-out infinite;
+}
+
+.animate-gpu-shimmer {
+  animation: gpu-shimmer 5.5s ease-in-out infinite;
+}
+
+.animate-gpu-dash {
+  animation: gpu-dash 9s linear infinite;
+}
+
+.animate-gpu-rail-pulse {
+  animation: gpu-rail-pulse 1.8s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

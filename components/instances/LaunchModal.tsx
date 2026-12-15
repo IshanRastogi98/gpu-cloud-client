@@ -1,8 +1,9 @@
 "use client";
 
-import { logger } from "@/lib/logger";
 import { useState, useEffect } from "react";
-import axios, { AxiosError } from "axios";
+import axios from "axios";
+import { toast } from "sonner";
+import { logger } from "@/lib/logger";
 import type { GpuSpec } from "@/types/gpu";
 import type { ApiResponse } from "@/types/api";
 import {
@@ -14,7 +15,6 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { toast } from "sonner";
 
 export function LaunchModal({
   gpu,
@@ -28,30 +28,36 @@ export function LaunchModal({
   onSuccess: () => void;
 }) {
   const [loading, setLoading] = useState(false);
-  const [fetching, setFetching] = useState(true);
-  const [balancePaise, setBalancePaise] = useState<number | null>(null);
+  const [balanceState, setBalanceState] = useState<{
+    loaded: boolean;
+    paise: number | null;
+  }>({ loaded: false, paise: null });
 
   useEffect(() => {
-    if (isOpen) {
-      setFetching(true);
-      axios
-        .get<ApiResponse<{ creditsBalancePaise: number }>>("/api/user/balance")
-        .then((res) => {
-          if (res.data?.success && res.data.data) {
-            setBalancePaise(res.data.data.creditsBalancePaise);
-          }
-        })
-        .catch((err) =>
-          logger.error({ err }, "[LaunchModal] Failed to fetch balance"),
-        );
-    } else {
-      setBalancePaise(null);
-    }
-    setFetching(false);
+    if (!isOpen) return;
+    let active = true;
+    axios
+      .get<ApiResponse<{ creditsBalancePaise: number }>>("/api/user/balance")
+      .then((res) => {
+        if (!active) return;
+        setBalanceState({
+          loaded: true,
+          paise: res.data?.success && res.data.data ? res.data.data.creditsBalancePaise : null,
+        });
+      })
+      .catch((err) => {
+        logger.error({ err }, "[LaunchModal] Failed to fetch balance");
+        if (active) setBalanceState({ loaded: true, paise: null });
+      });
+    return () => {
+      active = false;
+    };
   }, [isOpen]);
 
+  const fetching = isOpen && !balanceState.loaded;
+  const balancePaise = isOpen ? balanceState.paise : null;
+
   const SESSION_CAP_MINUTES = 240;
-  // gpu.price is in paise only
   const HOURLY_RATE_PAISE = gpu ? gpu.price : 2500;
   const balanceMinutes =
     balancePaise !== null
@@ -78,13 +84,13 @@ export function LaunchModal({
       });
 
       if (res.data?.success) {
-        toast.success(`Container launched successfully`);
+        toast.success("Container launched successfully");
         onSuccess();
       } else {
         toast.error(res.data?.message ?? "Launch failed");
       }
-    } catch (err) {
-      logger.error({ err: err }, "[LaunchModal]");
+    } catch (err: unknown) {
+      logger.error({ err }, "[LaunchModal]");
       if (axios.isAxiosError(err)) {
         toast.error(
           err.response?.data?.message || "An unexpected error occurred",
@@ -99,38 +105,37 @@ export function LaunchModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="bg-[#12121a] border-white/10 text-white">
+      <DialogContent className="border-zinc-800 bg-[#141418] text-zinc-50">
         <DialogHeader>
           <DialogTitle>Launch {gpu?.name} Container</DialogTitle>
-          <DialogDescription className="text-white/50">
+          <DialogDescription className="text-zinc-400">
             You will be billed{" "}
-            <strong className="text-white">
-              Rs. {((gpu?.price ?? 2500) / 100).toFixed(2)}/hr
+            <strong className="text-zinc-100 tabular-nums">
+              ₹{((gpu?.price ?? 2500) / 100).toFixed(2)}/hr
             </strong>{" "}
-            for this instance while it is running.
+            while this instance is running.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="py-6 space-y-4">
-          <p className="text-sm text-white/70">
-            A secure Jupyter environment with full GPU access will be
-            provisioned. This typically takes less than 30 seconds.
+        <div className="space-y-4 py-4">
+          <p className="text-sm text-zinc-300">
+            A secure Jupyter environment with GPU access will be provisioned.
+            This typically takes under 30 seconds.
           </p>
           {maxPermissibleMinutes !== null &&
             maxPermissibleMinutes < 240 &&
-            maxPermissibleMinutes > 120 && (
-              <div className="bg-yellow-500/10 border-l-4 rounded-xs border-yellow-500 p-3 text-sm text-yellow-200">
-                <span className="font-bold">⚠️ Limited Balance:</span> Your
-                current balance only covers ~{maxPermissibleMinutes} minutes.
-                Download any important files before then — this session will
-                stop automatically once your balance runs out.
+            maxPermissibleMinutes >= 120 && (
+              <div className="rounded-[10px] border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
+                <span className="font-semibold">Limited Balance:</span> Your
+                current balance covers ~{maxPermissibleMinutes} minutes.
+                Download important files before then.
               </div>
             )}
           {maxPermissibleMinutes !== null && maxPermissibleMinutes < 120 && (
-            <div className="bg-red-500/10 border-l-4 rounded-xs border-red-500 p-3 text-sm text-red-200">
-              <span className="font-bold">⚠️ Very Limited Balance:</span> Your
-              current balance only covers ~{maxPermissibleMinutes} minutes.
-              Please top up your balance before launching.
+            <div className="rounded-[10px] border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-200">
+              <span className="font-semibold">Insufficient Balance:</span> Your
+              current balance covers ~{maxPermissibleMinutes} minutes (minimum
+              120 minutes required). Please top up in Billing.
             </div>
           )}
         </div>
@@ -140,7 +145,7 @@ export function LaunchModal({
             variant="ghost"
             onClick={onClose}
             disabled={loading || fetching}
-            className="text-white/70 hover:text-white hover:bg-white/5"
+            className="text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
           >
             Cancel
           </Button>
@@ -151,9 +156,9 @@ export function LaunchModal({
               loading ||
               (maxPermissibleMinutes !== null && maxPermissibleMinutes < 120)
             }
-            className="bg-violet-600 hover:bg-violet-500 text-white"
+            className="bg-zinc-100 font-semibold text-zinc-950 hover:bg-zinc-200"
           >
-            {loading ? "Launching..." : "Confirm Launch"}
+            {loading ? "Launching…" : "Confirm Launch"}
           </Button>
         </DialogFooter>
       </DialogContent>

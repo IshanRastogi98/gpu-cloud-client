@@ -9,18 +9,15 @@ export function ContainerList({
   loading,
   onRefresh,
 }: {
-  containers: Container[] | [];
+  containers: Container[];
   loading: boolean;
   onRefresh: () => void;
 }) {
   if (loading && containers.length === 0) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-3">
         {[1, 2].map((i) => (
-          <Skeleton
-            key={`${i}`}
-            className="h-32 w-full rounded-xl bg-white/5"
-          />
+          <Skeleton key={i} className="h-28 w-full rounded-[12px] bg-zinc-900" />
         ))}
       </div>
     );
@@ -28,14 +25,14 @@ export function ContainerList({
 
   if (containers.length === 0) {
     return (
-      <div className="p-8 border border-dashed border-white/10 rounded-xl text-center text-white/40">
-        You have no active containers. Launch one from the catalog below.
+      <div className="rounded-[12px] border border-dashed border-zinc-800 p-8 text-center text-sm text-zinc-500">
+        You have no active containers. Launch one from the catalog.
       </div>
     );
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {containers.map((container) => (
         <ContainerCard
           key={container.containerId ?? container.id?.toString()}

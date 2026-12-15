@@ -1,69 +1,82 @@
-import { CheckCircle2, Circle, Loader2 } from 'lucide-react'
-import { Progress } from '@/components/ui/progress'
-import type { JobStages, JobStatus } from '@/types/job'
+"use client";
 
-const STAGE_KEYS: (keyof JobStages)[] = ['queue', 'validation', 'gpu', 'render', 'packaging']
-const STAGE_NAMES = {
-  queue: 'In Queue',
-  validation: 'Validation',
-  gpu: 'GPU Alloc',
-  render: 'Rendering',
-  packaging: 'Packaging'
-}
+import type { JobStatus } from "@/types/job";
+import { Check, Loader2, X, Ban } from "lucide-react";
 
-export function ProgressPipeline({ stages, currentStatus }: { stages: JobStages, currentStatus: JobStatus }) {
-  
-  const getStageState = (stageName: keyof JobStages) => {
-    const p = stages[stageName]
-    if (currentStatus === 'failed') return 'failed'
-    if (p === 100) return 'done'
-    if (p > 0 && p < 100) return 'active'
-    
-    // If a previous stage isn't done, this is pending
-    const idx = STAGE_KEYS.indexOf(stageName)
-    if (idx > 0 && stages[STAGE_KEYS[idx - 1]] < 100) return 'pending'
-    if (idx === 0 && p === 0 && currentStatus === 'queued') return 'active' // just started queue
-    
-    return 'pending'
+const STAGES: JobStatus[] = ["pending", "queued", "processing", "completed"];
+
+export function ProgressPipeline({ status }: { status: JobStatus }) {
+  if (status === "failed") {
+    return (
+      <div className="flex items-center gap-2 text-xs text-red-300">
+        <span className="grid h-5 w-5 place-items-center rounded-full border border-red-500/40 bg-red-500/10">
+          <X className="h-3 w-3" />
+        </span>
+        <span>Job execution failed</span>
+      </div>
+    );
   }
 
-  return (
-    <div className="relative">
-      {/* Background connecting line */}
-      <div className="absolute left-[15px] top-6 bottom-6 w-0.5 bg-white/5 hidden sm:block"></div>
-
-      <div className="space-y-4">
-        {STAGE_KEYS.map((key) => {
-          const state = getStageState(key)
-          const p = stages[key]
-
-          return (
-            <div key={key} className="flex gap-4 group">
-              <div className="relative z-10 shrink-0 mt-0.5 hidden sm:block">
-                {state === 'done' && <CheckCircle2 className="w-8 h-8 text-green-400 bg-black rounded-full" />}
-                {state === 'active' && <Loader2 className="w-8 h-8 text-violet-400 animate-spin bg-black rounded-full" />}
-                {state === 'pending' && <Circle className="w-8 h-8 text-white/20 bg-black rounded-full" />}
-                {state === 'failed' && <Circle className="w-8 h-8 text-red-500 bg-black rounded-full" />}
-              </div>
-
-              <div className="flex-1 bg-white/5 border border-white/10 rounded-lg p-3 group-hover:bg-white/10 transition-colors">
-                <div className="flex justify-between items-center mb-2">
-                  <span className={`text-sm font-medium ${state === 'active' ? 'text-violet-300' : state === 'done' ? 'text-green-300' : 'text-white/60'}`}>
-                    {STAGE_NAMES[key]}
-                  </span>
-                  <span className="text-xs text-white/50">{p}%</span>
-                </div>
-                <Progress 
-                  value={p} 
-                  className={`h-1.5 ${state === 'failed' ? 'bg-red-500/20' : 'bg-white/10'}`} 
-                  // If we wanted to override the indicator color, we'd need a custom className for the internal progress bar, 
-                  // but ShadCN progress defaults to primary color. We can rely on default styles for now.
-                />
-              </div>
-            </div>
-          )
-        })}
+  if (status === "cancelled") {
+    return (
+      <div className="flex items-center gap-2 text-xs text-amber-300">
+        <span className="grid h-5 w-5 place-items-center rounded-full border border-amber-500/40 bg-amber-500/10">
+          <Ban className="h-3 w-3" />
+        </span>
+        <span>Job cancelled before completion</span>
       </div>
+    );
+  }
+
+  const currentIndex = STAGES.indexOf(status);
+
+  return (
+    <div className="flex w-full items-center">
+      {STAGES.map((stage, i) => {
+        const isDone =
+          currentIndex > i ||
+          (status === "completed" && i === STAGES.length - 1);
+        const isActive = currentIndex === i && status !== "completed";
+
+        return (
+          <div key={stage} className="flex flex-1 items-center last:flex-none">
+            <div className="flex flex-col items-center gap-1.5">
+              <div
+                className={`flex h-6 w-6 items-center justify-center rounded-full border text-xs ${
+                  isDone
+                    ? "border-[#65e6a4] bg-[#65e6a4]/15 text-[#65e6a4]"
+                    : isActive
+                      ? "border-zinc-200 bg-zinc-800 text-zinc-100"
+                      : "border-zinc-800 bg-zinc-900 text-zinc-600"
+                }`}
+              >
+                {isDone ? (
+                  <Check className="h-3.5 w-3.5" />
+                ) : isActive ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                )}
+              </div>
+              <span
+                className={`text-[10px] font-medium capitalize ${
+                  isDone || isActive ? "text-zinc-200" : "text-zinc-600"
+                }`}
+              >
+                {stage}
+              </span>
+            </div>
+
+            {i < STAGES.length - 1 && (
+              <div
+                className={`mx-2 -mt-5 h-[2px] flex-1 ${
+                  currentIndex > i ? "bg-[#65e6a4]/60" : "bg-zinc-800"
+                }`}
+              />
+            )}
+          </div>
+        );
+      })}
     </div>
-  )
+  );
 }

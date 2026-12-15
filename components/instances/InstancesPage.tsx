@@ -1,25 +1,23 @@
 "use client";
-import { logger } from "@/lib/logger";
-import axios, { AxiosError, AxiosResponse } from "axios";
-import type { ApiResponse } from "@/types/api";
-import { toast } from "sonner";
 
-import { useState, useEffect } from "react";
-import { Server } from "lucide-react";
-import { GpuCatalog } from "./GpuCatalog";
-import { ContainerList } from "./ContainerList";
+import { useState, useCallback } from "react";
+import axios from "axios";
+import { toast } from "sonner";
+import { logger } from "@/lib/logger";
+import { getErrorMessage } from "@/lib/getErrorMessage";
+import { useVisibleInterval } from "@/hooks/useVisibleInterval";
+import type { ApiResponse } from "@/types/api";
 import type { GpuSpec } from "@/types/gpu";
 import type { Container } from "@/types/container";
-import { getErrorMessage } from "@/lib/getErrorMessage";
-
-
+import { GpuCatalog } from "./GpuCatalog";
+import { ContainerList } from "./ContainerList";
 
 export function InstancesPage() {
   const [gpus, setGpus] = useState<GpuSpec[]>([]);
   const [containers, setContainers] = useState<Container[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       const [gpuRes, contRes] = await Promise.allSettled([
         axios.get<ApiResponse<GpuSpec[]>>("/api/gpu/available"),
@@ -29,21 +27,11 @@ export function InstancesPage() {
       const gpuError = getErrorMessage(gpuRes);
       const contError = getErrorMessage(contRes);
 
-      logger.info(
-        {
-          gpuFetched: !gpuError,
-          containersFetched: !contError,
-          errors: { gpuError, contError },
-        },
-        "[InstancesPage] Fetched data summary",
-      );
-
       if (!contError && contRes.status === "fulfilled") {
         setContainers(contRes.value.data.data ?? []);
       }
 
       if (!gpuError && gpuRes.status === "fulfilled") {
-        // Extracts your API wrapper structure: axiosResponse.data.data
         setGpus(gpuRes.value.data.data ?? []);
       }
 
@@ -56,47 +44,119 @@ export function InstancesPage() {
       } else if (contError) {
         throw new Error(`Container Error: ${contError}`);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Failed to fetch instances";
       logger.error(
-        { message: err.message },
+        { message },
         "[InstancesPage] Critical failure in data initialization",
       );
-      toast.error(err.message || "Failed to fetch instances");
+      toast.error(message);
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchData();
-    const int = setInterval(fetchData, 5000);
-    return () => clearInterval(int);
   }, []);
 
+  useVisibleInterval(fetchData, 5000);
+
+  const activeCount = containers.filter((c) =>
+    ["running", "booting"].includes(c.status),
+  ).length;
+  const lowestRatePaise =
+    gpus.length > 0 ? Math.min(...gpus.map((g) => g.price)) : null;
+
   return (
-    <div className="space-y-12">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight text-white flex items-center gap-3">
-          <Server className="w-8 h-8 text-violet-400" />
-          Instances
-        </h1>
-        <p className="text-white/50 mt-2 text-lg">
-          Launch and manage your GPU containers.
-        </p>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-[22px] font-bold tracking-[-0.03em] text-zinc-50">
+            Instances
+          </h1>
+          <p className="mt-1 text-[13px] text-zinc-400">
+            Select an available GPU to launch a session, or manage your running
+            containers.
+          </p>
+        </div>
+        <span className="inline-flex items-center gap-2 rounded-full border border-zinc-800 bg-zinc-900/70 px-3 py-1.5 text-xs text-zinc-300">
+          <span
+            className={`h-2 w-2 rounded-full ${
+              activeCount > 0 ? "bg-[#65e6a4]" : "bg-zinc-500"
+            }`}
+          />
+          {activeCount > 0
+            ? `${activeCount} active session${activeCount === 1 ? "" : "s"}`
+            : "No active session"}
+        </span>
       </div>
 
-      <div className="space-y-6">
-        <h2 className="text-xl font-semibold text-white">Your Containers</h2>
-        <ContainerList
-          containers={containers}
-          loading={loading}
-          onRefresh={fetchData}
-        />
+      {/* 3 KPI cards */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="gpu-panel rounded-[14px] p-4">
+          <div className="text-xs text-zinc-400">Available GPUs</div>
+          <div className="mt-2.5 text-2xl font-bold tracking-[-0.04em] tabular-nums text-zinc-50">
+            {gpus.length}
+          </div>
+          <div className="mt-1.5 text-xs text-[#65e6a4]">
+            {gpus.length > 0 ? "Ready for launch" : "Checking host capacity"}
+          </div>
+        </div>
+
+        <div className="gpu-panel rounded-[14px] p-4">
+          <div className="text-xs text-zinc-400">Active sessions</div>
+          <div className="mt-2.5 text-2xl font-bold tracking-[-0.04em] tabular-nums text-zinc-50">
+            {activeCount}
+          </div>
+          <div className="mt-1.5 text-xs text-zinc-500">
+            {containers.length} total recorded
+          </div>
+        </div>
+
+        <div className="gpu-panel rounded-[14px] p-4">
+          <div className="text-xs text-zinc-400">Hourly rate</div>
+          <div className="mt-2.5 text-2xl font-bold tracking-[-0.04em] tabular-nums text-zinc-50">
+            {lowestRatePaise !== null
+              ? `₹${(lowestRatePaise / 100).toFixed(2)}`
+              : "—"}
+          </div>
+          <div className="mt-1.5 text-xs text-zinc-500">
+            Per-minute metered billing
+          </div>
+        </div>
       </div>
 
-      <div className="space-y-6">
-        <h2 className="text-xl font-semibold text-white">Available GPUs</h2>
-        <GpuCatalog gpus={gpus} loading={loading} onLaunch={fetchData} />
+      {/* 2-col layout: 1fr catalog / 1.45fr containers */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_1.45fr]">
+        <section className="gpu-panel rounded-[16px] p-5">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[15px] font-semibold text-zinc-100">
+                GPU catalog
+              </h2>
+              <p className="mt-0.5 text-xs text-zinc-500">
+                Provision an isolated Jupyter environment with GPU access.
+              </p>
+            </div>
+          </div>
+          <GpuCatalog gpus={gpus} loading={loading} onLaunch={fetchData} />
+        </section>
+
+        <section className="gpu-panel rounded-[16px] p-5">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[15px] font-semibold text-zinc-100">
+                Your containers
+              </h2>
+              <p className="mt-0.5 text-xs text-zinc-500">
+                Open Jupyter or stop running containers to end billing.
+              </p>
+            </div>
+          </div>
+          <ContainerList
+            containers={containers}
+            loading={loading}
+            onRefresh={fetchData}
+          />
+        </section>
       </div>
     </div>
   );

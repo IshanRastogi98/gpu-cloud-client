@@ -189,28 +189,30 @@ export function TopUpModal({ isOpen, onClose, onSuccess }: TopUpModalProps) {
       <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
 
       <Dialog open={isOpen} onOpenChange={(open) => { if (!open) handleClose(); }}>
-        <DialogContent className="bg-[#0d0d14] border-white/10 text-white max-w-md">
+        <DialogContent className="w-[calc(100%-2rem)] border-zinc-800 bg-[#141418] text-zinc-50 sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-xl font-semibold">
-              <Wallet className="w-5 h-5 text-violet-400" />
+            <DialogTitle className="flex items-center gap-2 text-lg font-semibold">
+              <Wallet className="h-4 w-4 text-[#65e6a4]" />
               Top Up Wallet
             </DialogTitle>
           </DialogHeader>
 
-          <div className="space-y-6 pt-2">
+          <div className="space-y-5 pt-2">
             {/* Preset amounts */}
             <div>
-              <p className="text-sm text-white/50 mb-3">Select amount</p>
+              <p className="mb-2.5 text-xs font-medium text-zinc-400">
+                Select amount
+              </p>
               <div className="grid grid-cols-4 gap-2">
                 {PRESETS_PAISE.map((p) => (
                   <button
                     key={p}
                     disabled={isLocked}
                     onClick={() => { setSelectedPaise(p); setCustomInput(""); }}
-                    className={`py-2 rounded-xl text-sm font-medium border transition-all ${
+                    className={`rounded-[10px] border py-2 text-sm font-medium tabular-nums transition-colors ${
                       selectedPaise === p && !customInput
-                        ? "bg-violet-600 border-violet-500 text-white"
-                        : "bg-white/5 border-white/10 text-white/70 hover:bg-white/10 hover:text-white"
+                        ? "border-zinc-100 bg-zinc-100 font-semibold text-zinc-950"
+                        : "border-zinc-800 bg-[#0c0c0e] text-zinc-300 hover:border-zinc-600 hover:text-zinc-100"
                     }`}
                   >
                     ₹{p / 100}
@@ -221,7 +223,9 @@ export function TopUpModal({ isOpen, onClose, onSuccess }: TopUpModalProps) {
 
             {/* Custom amount */}
             <div>
-              <p className="text-sm text-white/50 mb-2">Or enter custom amount (₹)</p>
+              <p className="mb-2 text-xs font-medium text-zinc-400">
+                Or enter custom amount (₹)
+              </p>
               <Input
                 type="number"
                 placeholder="e.g. 250"
@@ -232,18 +236,18 @@ export function TopUpModal({ isOpen, onClose, onSuccess }: TopUpModalProps) {
                   setCustomInput(e.target.value);
                   setSelectedPaise(0);
                 }}
-                className="bg-white/5 border-white/10 text-white placeholder:text-white/30 rounded-xl"
+                className="rounded-[10px] border-zinc-800 bg-[#0c0c0e] text-zinc-100 placeholder:text-zinc-600"
               />
             </div>
 
             {/* Status feedback */}
             {statusMsg && (
-              <p className={`text-sm px-3 py-2 rounded-lg border ${
+              <p className={`rounded-[10px] border px-3 py-2 text-xs ${
                 isDone
-                  ? "bg-green-500/10 border-green-500/30 text-green-400"
+                  ? "border-[#65e6a4]/30 bg-[#65e6a4]/10 text-[#65e6a4]"
                   : isFailed
-                  ? "bg-red-500/10 border-red-500/30 text-red-400"
-                  : "bg-violet-500/10 border-violet-500/30 text-violet-300"
+                  ? "border-red-500/30 bg-red-500/10 text-red-300"
+                  : "border-zinc-700 bg-zinc-900 text-zinc-200"
               }`}>
                 {statusMsg}
               </p>
@@ -253,7 +257,7 @@ export function TopUpModal({ isOpen, onClose, onSuccess }: TopUpModalProps) {
             <Button
               onClick={isDone ? handleClose : handleTopUp}
               disabled={isLocked}
-              className="w-full bg-violet-600 hover:bg-violet-500 text-white rounded-xl h-11 font-medium"
+              className="h-10 w-full rounded-[10px] bg-zinc-100 font-semibold text-zinc-950 hover:bg-zinc-200"
             >
               {status === "creating" || status === "awaiting" ? (
                 <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Opening checkout...</>

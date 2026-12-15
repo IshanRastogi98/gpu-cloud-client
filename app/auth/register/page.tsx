@@ -3,10 +3,11 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import axios, { AxiosError } from "axios";
+import axios from "axios";
 import type { ApiResponse } from "@/types/api";
 import { toast } from "sonner";
 import { logger } from "@/lib/logger";
+import { AuthShell } from "@/components/auth/AuthShell";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -37,7 +38,7 @@ export default function RegisterPage() {
         setError(errorMsg);
         toast.error(errorMsg);
       }
-    } catch (err) {
+    } catch (err: unknown) {
       logger.info({ err }, "Error from signup api");
       let errorMsg = "An unexpected error occurred";
       if (axios.isAxiosError(err)) {
@@ -51,71 +52,81 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#0a0a0f] px-4">
-      <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center gap-2 text-2xl font-bold text-white">
-            <span className="text-violet-400">⬡</span> GPUCloud
-          </div>
-          <p className="mt-2 text-sm text-white/50">Create your account</p>
-        </div>
-
-        <div className="bg-white/5 border border-white/10 rounded-2xl p-8 backdrop-blur-xl">
-          {error && (
-            <div className="mb-4 px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm">
-              {error}
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {(["name", "email", "password"] as const).map((field) => (
-              <div key={field}>
-                <label className="block text-xs font-medium text-white/50 mb-1.5 capitalize">
-                  {field}
-                </label>
-                <input
-                  type={
-                    field === "password"
-                      ? "password"
-                      : field === "email"
-                        ? "email"
-                        : "text"
-                  }
-                  required
-                  value={form[field]}
-                  onChange={update(field)}
-                  placeholder={
-                    field === "email"
-                      ? "you@example.com"
-                      : field === "password"
-                        ? "••••••••"
-                        : "Your name"
-                  }
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder:text-white/25 focus:outline-none focus:border-violet-500 transition-colors"
-                />
-              </div>
-            ))}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-violet-600 hover:bg-violet-500 disabled:opacity-50 rounded-xl px-4 py-3 text-sm font-semibold text-white transition-all"
-            >
-              {loading ? "Creating account…" : "Create account"}
-            </button>
-          </form>
-
-          <p className="mt-6 text-center text-xs text-white/30">
-            Already have an account?{" "}
-            <Link
-              href="/auth/login"
-              className="text-violet-400 hover:text-violet-300"
-            >
-              Sign in
-            </Link>
-          </p>
-        </div>
+    <AuthShell
+      eyebrow="Create Account"
+      title="Set up your compute workspace."
+      description="Create an account to launch GPU containers, run media or Blender jobs, and track your wallet usage."
+    >
+      <div className="mb-5">
+        <h2 className="text-[20px] font-semibold tracking-[-0.02em]">
+          Create account
+        </h2>
+        <p className="mt-1 text-[13px] text-zinc-400">
+          We will send a 6-digit verification code to your email.
+        </p>
       </div>
-    </div>
+
+      {error && (
+        <div className="mb-4 rounded-[10px] border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-[13px] text-red-300">
+          {error}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {(["name", "email", "password"] as const).map((field) => (
+          <div key={field} className="space-y-1.5">
+            <label
+              htmlFor={`register-${field}`}
+              className="block text-xs font-medium text-zinc-400"
+            >
+              {field === "name"
+                ? "Full name"
+                : field === "email"
+                  ? "Email address"
+                  : "Password"}
+            </label>
+            <input
+              id={`register-${field}`}
+              type={
+                field === "password"
+                  ? "password"
+                  : field === "email"
+                    ? "email"
+                    : "text"
+              }
+              required
+              value={form[field]}
+              onChange={update(field)}
+              placeholder={
+                field === "email"
+                  ? "you@example.com"
+                  : field === "password"
+                    ? "At least 8 characters"
+                    : "Your name"
+              }
+              className="w-full rounded-[10px] border border-zinc-800 bg-[#0c0c0e] px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-500 focus:outline-none"
+            />
+          </div>
+        ))}
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="w-full rounded-[10px] bg-zinc-100 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {loading ? "Creating account…" : "Create account"}
+        </button>
+      </form>
+
+      <p className="mt-5 text-center text-xs text-zinc-500">
+        Already registered?{" "}
+        <Link
+          href="/auth/login"
+          className="font-medium text-zinc-200 underline-offset-4 hover:underline"
+        >
+          Sign in
+        </Link>
+      </p>
+    </AuthShell>
   );
 }

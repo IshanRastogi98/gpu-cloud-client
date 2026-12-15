@@ -2,20 +2,10 @@
 
 import { useState } from "react";
 import type { Container } from "@/types/container";
-import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import {
-  Box,
-  Clock,
-  DollarSign,
-  ExternalLink,
-  Calendar,
-  Key,
-  Copy,
-  Check,
-} from "lucide-react";
-import { ContainerActions } from "./ContainerActions";
 import { Button } from "@/components/ui/button";
+import { Box, ExternalLink, Key, Copy, Check } from "lucide-react";
+import { ContainerActions } from "./ContainerActions";
 
 export function ContainerCard({
   container,
@@ -26,6 +16,7 @@ export function ContainerCard({
 }) {
   const [copied, setCopied] = useState(false);
   if (!container) return null;
+
   const isRunning = container.status === "running";
   const isBooting = container.status === "booting";
 
@@ -44,39 +35,38 @@ export function ContainerCard({
       day: "numeric",
       hour: "2-digit",
       minute: "2-digit",
-      timeZoneName: "short",
     });
   };
 
   return (
-    <Card className="bg-white/5 border-white/10 backdrop-blur-sm overflow-hidden hover:border-white/20 transition-colors">
-      <CardContent className="p-6">
-        {/* Top Header */}
-        <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 mb-6">
-          <div className="flex items-center gap-3">
-            <Box className="w-5 h-5 text-violet-400" />
-            <span className="font-bold text-white text-lg">
+    <div className="overflow-hidden rounded-[14px] border border-zinc-800 bg-[#0d0d10]">
+      <div className="p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <Box className="h-4 w-4 text-zinc-400" />
+            <span className="font-semibold text-sm text-zinc-100">
               {container.containerName}
             </span>
             <Badge
               variant="outline"
               className={
                 isRunning
-                  ? "border-green-500/50 text-green-400 bg-green-500/10"
+                  ? "border-[#65e6a4]/30 bg-[#65e6a4]/10 text-[#65e6a4]"
                   : isBooting
-                    ? "border-blue-500/50 text-blue-400 bg-blue-500/10"
-                    : "border-yellow-500/50 text-yellow-400 bg-yellow-500/10"
+                    ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                    : "border-zinc-700 bg-zinc-900 text-zinc-400"
               }
             >
               {container.status}
             </Badge>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             {isRunning && container.tunnelUrl && (
               <Button
                 variant="outline"
-                className="border-violet-500/50 text-violet-300 hover:bg-violet-500/10 hover:text-violet-200"
+                size="sm"
+                className="h-8 rounded-[9px] border-zinc-700 bg-zinc-900 px-3 text-xs text-zinc-100 hover:bg-zinc-800"
                 onClick={() => {
                   const url = new URL(container.tunnelUrl!);
                   if (container.jupyterToken) {
@@ -85,7 +75,7 @@ export function ContainerCard({
                   window.open(url.toString(), "_blank");
                 }}
               >
-                <ExternalLink className="w-4 h-4 mr-2" />
+                <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
                 Open Jupyter
               </Button>
             )}
@@ -98,73 +88,67 @@ export function ContainerCard({
           </div>
         </div>
 
-        {/* Detailed Grid */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm mb-6">
-          <div className="space-y-1">
-            <div className="text-white/50 text-xs uppercase tracking-wider font-semibold">
-              Hardware
+        <div className="mt-4 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+          <div>
+            <div className="text-[11px] text-zinc-500">Hardware</div>
+            <div className="mt-0.5 font-medium text-zinc-200">
+              {container.gpu}
             </div>
-            <div className="text-white font-medium">{container.gpu}</div>
           </div>
-          <div className="space-y-1">
-            <div className="text-white/50 text-xs uppercase tracking-wider font-semibold flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5" /> Usage
-            </div>
-            <div className="text-white font-medium">
+          <div>
+            <div className="text-[11px] text-zinc-500">Usage</div>
+            <div className="mt-0.5 font-medium tabular-nums text-zinc-200">
               {container.hoursUsed.toFixed(2)} hrs
             </div>
           </div>
-          <div className="space-y-1">
-            <div className="text-white/50 text-xs uppercase tracking-wider font-semibold flex items-center gap-1.5">
-              <DollarSign className="w-3.5 h-3.5" /> Cost
-            </div>
-            <div className="text-white font-medium">
-              Rs. {(container.cost / 100).toFixed(2)}
+          <div>
+            <div className="text-[11px] text-zinc-500">Cost</div>
+            <div className="mt-0.5 font-medium tabular-nums text-zinc-200">
+              ₹{(container.cost / 100).toFixed(2)}
             </div>
           </div>
-          <div className="space-y-1">
-            <div className="text-white/50 text-xs uppercase tracking-wider font-semibold flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5" /> Started At
-            </div>
-            <div className="text-white font-medium">
+          <div>
+            <div className="text-[11px] text-zinc-500">Started</div>
+            <div className="mt-0.5 font-medium text-zinc-200">
               {formatDate(container.startedAt)}
             </div>
           </div>
         </div>
 
-        {/* Token Section */}
         {container.jupyterToken && (isRunning || isBooting) && (
-          <div className="mt-4 pt-4 border-t border-white/10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex items-center gap-2 text-sm text-white/60">
-              <Key className="w-4 h-4" />
-              <span>Jupyter Access Token</span>
+          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/80 pt-3">
+            <div className="flex items-center gap-1.5 text-xs text-zinc-400">
+              <Key className="h-3.5 w-3.5" />
+              <span>Jupyter Token</span>
             </div>
-            <div className="flex items-center gap-2">
-              <code className="bg-black/40 px-3 py-1.5 rounded border border-white/5 text-violet-300 font-mono text-xs select-all">
+            <div className="flex items-center gap-1.5">
+              <code className="rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1 font-mono text-[11px] text-zinc-300 select-all">
                 {container.jupyterToken}
               </code>
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 hover:bg-white/10 hover:text-white"
+                className="h-7 w-7 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
                 onClick={handleCopy}
+                aria-label="Copy Jupyter token"
               >
                 {copied ? (
-                  <Check className="w-4 h-4 text-green-400" />
+                  <Check className="h-3.5 w-3.5 text-[#65e6a4]" />
                 ) : (
-                  <Copy className="w-4 h-4 text-white/60" />
+                  <Copy className="h-3.5 w-3.5" />
                 )}
               </Button>
             </div>
           </div>
         )}
-      </CardContent>
+      </div>
+
       {isRunning && (
-        <div className="bg-yellow-500/10 border-t border-yellow-500/20 p-3 text-sm text-yellow-200 text-center font-medium">
-          ⚠️ Ephemeral Storage Only. Max 2GB. You MUST download your files
-          before stopping the instance, or they will be permanently lost.
+        <div className="border-t border-amber-500/20 bg-amber-500/10 px-4 py-2 text-xs text-amber-200">
+          Ephemeral storage only (max 2GB). Download your files before stopping
+          the instance.
         </div>
       )}
-    </Card>
+    </div>
   );
 }

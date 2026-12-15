@@ -18,19 +18,19 @@ export default function ErrorBox() {
   const message = ERROR_MESSAGES[code] ?? ERROR_MESSAGES.Default;
 
   return (
-    <>
-      <p className="text-sm text-white/50 mb-6">{message}</p>
-
-      <div className="flex flex-col gap-3">
-        {code === "EMAIL_NOT_VERIFIED" && (
-          <Link
-            href="/auth/verify-email"
-            className="block bg-violet-600 hover:bg-violet-500 rounded-xl px-4 py-3 text-sm font-semibold text-white transition-all"
-          >
-            Verify email
-          </Link>
-        )}
+    <div className="space-y-4">
+      <div className="rounded-[10px] border border-amber-500/30 bg-amber-500/10 px-3.5 py-3 text-[13px] text-amber-200">
+        {message}
       </div>
-    </>
+
+      {code === "EMAIL_NOT_VERIFIED" && (
+        <Link
+          href="/auth/verify-email"
+          className="block w-full rounded-[10px] bg-zinc-100 px-4 py-2.5 text-center text-sm font-semibold text-zinc-950 transition-colors hover:bg-zinc-200"
+        >
+          Verify email
+        </Link>
+      )}
+    </div>
   );
 }

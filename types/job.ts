@@ -1,22 +1,22 @@
 export type JobStatus =
+  | "pending"
   | "queued"
   | "starting"
   | "processing"
   | "completed"
-  | "failed";
+  | "failed"
+  | "cancelled";
 
 export type JobType =
-  | "Video Rendering"
-  | "Video Upscaling"
   | "Video Encoding"
-  | "AI Training"
-  | "AI Fine-Tuning"
-  | "AI Inference"
-  | "Data Processing"
-  | "3D Rendering";
+  | "3D Rendering"
+  | "Video Rendering"
+  | "video-encoding"
+  | "3d-rendering"
+  | (string & {});
 
 export interface JobStages {
-  queue: number; // 0-100
+  queue: number;
   validation: number;
   gpu: number;
   render: number;
@@ -27,15 +27,26 @@ export interface Job {
   id: number;
   email: string;
   jobName: string;
-  fileSize: number;
   jobType: JobType;
+  fileSize: number;
   status: JobStatus;
   progress: number;
   stages: JobStages;
   inputUrl: string;
   outputUrl: string | null;
   createdAt: string;
-  updatedAt: string;
   completedAt: string | null;
-  downloadedAt?: string | null;
+  updatedAt: string;
+  downloadedAt: string | null;
+  fileName?: string;
+  fileKey?: string;
+  resultUrl?: string | null;
+  resultSize?: number | null;
+  params?: Record<string, unknown> | null;
+  computeMode?: "gpu" | "cpu" | null;
+  effectiveRatePaise?: number | null;
+  computeStartedAt?: string | null;
+  cancelledAt?: string | null;
+  errorMessage?: string | null;
+  durationSec?: number | null;
 }

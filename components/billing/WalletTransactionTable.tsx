@@ -1,5 +1,5 @@
-import { useState } from "react";
-import type { Invoice, WalletTransaction } from "@/types/billing";
+import { format } from "date-fns";
+import type { WalletTransaction } from "@/types/billing";
 import {
   Table,
   TableBody,
@@ -8,14 +8,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { format } from "date-fns";
 import {
   Pagination,
   PaginationContent,
   PaginationItem,
-  PaginationLink,
   PaginationNext,
   PaginationPrevious,
 } from "@/components/ui/pagination";
@@ -36,9 +33,9 @@ export function WalletTransactionTable({
 }) {
   if (loading) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-3">
         {[1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-16 w-full rounded-lg bg-white/5" />
+          <Skeleton key={i} className="h-14 w-full rounded-[10px] bg-zinc-900" />
         ))}
       </div>
     );
@@ -46,22 +43,26 @@ export function WalletTransactionTable({
 
   if (transactions.length === 0) {
     return (
-      <div className="p-8 border border-dashed border-white/10 rounded-xl text-center text-white/40">
-        No transactions found. Top Up or Consume to see here new transactions.
+      <div className="rounded-[12px] border border-dashed border-zinc-800 p-8 text-center text-sm text-zinc-500">
+        No transactions found. Add credits or run compute to see entries here.
       </div>
     );
   }
 
   return (
-    <div className="rounded-xl border border-white/10 bg-white/5 overflow-hidden backdrop-blur-sm">
+    <div className="overflow-x-auto rounded-[12px] border border-zinc-800 bg-[#0d0d10]">
       <Table>
-        <TableHeader className="bg-white/5 border-b border-white/10 hover:bg-transparent">
+        <TableHeader className="border-b border-zinc-800 bg-zinc-900/50">
           <TableRow className="border-none hover:bg-transparent">
-            <TableHead className="text-white/50">Txn ID</TableHead>
-            <TableHead className="text-white/50">Date</TableHead>
-            <TableHead className="text-white/50">Type</TableHead>
-            <TableHead className="text-white/50">Payment / Order Ref</TableHead>
-            <TableHead className="text-right text-white/50">Amount</TableHead>
+            <TableHead className="text-xs text-zinc-400">Txn ID</TableHead>
+            <TableHead className="text-xs text-zinc-400">Date</TableHead>
+            <TableHead className="text-xs text-zinc-400">Type</TableHead>
+            <TableHead className="text-xs text-zinc-400">
+              Payment / Order Ref
+            </TableHead>
+            <TableHead className="text-right text-xs text-zinc-400">
+              Amount
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -73,50 +74,41 @@ export function WalletTransactionTable({
             return (
               <TableRow
                 key={txn.id}
-                className="border-b border-white/5 hover:bg-white/5 transition-colors"
+                className="border-b border-zinc-800/80 hover:bg-zinc-900/40"
               >
-                {/* Txn ID */}
-                <TableCell className="font-mono text-xs text-white/80">
+                <TableCell className="font-mono text-xs text-zinc-300">
                   #{txn.id}
                 </TableCell>
-
-                {/* Date */}
-                <TableCell className="text-white/70 text-sm">
+                <TableCell className="text-xs text-zinc-300">
                   {format(new Date(txn.createdAt), "MMM d, yyyy · HH:mm")}
                 </TableCell>
-
-                {/* Type Status */}
                 <TableCell>{renderTypeBadge(txn.type)}</TableCell>
-
-                {/* Razorpay Ref / Direct Identifier */}
-                <TableCell className="text-xs font-mono text-white/50">
+                <TableCell className="font-mono text-xs text-zinc-500">
                   {txn.razorpayPaymentId ? (
                     <span
                       title={`Payment ID: ${txn.razorpayPaymentId}`}
-                      className="text-white/80"
+                      className="text-zinc-300"
                     >
                       {txn.razorpayPaymentId}
                     </span>
                   ) : txn.razorpayOrderId ? (
                     <span
                       title={`Order ID: ${txn.razorpayOrderId}`}
-                      className="text-white/40"
+                      className="text-zinc-400"
                     >
                       {txn.razorpayOrderId}
                     </span>
                   ) : (
-                    <span className="text-white/30 italic">Direct Wallet</span>
+                    <span className="italic text-zinc-600">Direct Wallet</span>
                   )}
                 </TableCell>
-
-                {/* Amount */}
                 <TableCell
-                  className={`text-right font-medium font-mono text-sm ${
+                  className={`text-right font-mono text-sm font-medium tabular-nums ${
                     isDebit
-                      ? "text-rose-400"
+                      ? "text-red-400"
                       : txn.type === "failed"
-                        ? "text-white/40 line-through"
-                        : "text-emerald-400"
+                        ? "text-zinc-500 line-through"
+                        : "text-[#65e6a4]"
                   }`}
                 >
                   {formattedAmount}
@@ -127,9 +119,8 @@ export function WalletTransactionTable({
         </TableBody>
       </Table>
 
-      {/* Pagination */}
       {totalPages > 1 && (
-        <div className="py-4 border-t border-white/10">
+        <div className="border-t border-zinc-800 py-3">
           <Pagination>
             <PaginationContent>
               <PaginationItem>
@@ -141,18 +132,16 @@ export function WalletTransactionTable({
                   }}
                   className={
                     page <= 1
-                      ? "pointer-events-none opacity-50 text-white/50"
-                      : "text-white/70 hover:text-white hover:bg-white/10"
+                      ? "pointer-events-none opacity-50 text-zinc-500"
+                      : "text-zinc-300 hover:bg-zinc-900 hover:text-zinc-100"
                   }
                 />
               </PaginationItem>
-
               <PaginationItem>
-                <span className="text-sm text-white/50 px-4">
+                <span className="px-4 text-xs text-zinc-400">
                   Page {page} of {totalPages}
                 </span>
               </PaginationItem>
-
               <PaginationItem>
                 <PaginationNext
                   href="#"
@@ -162,8 +151,8 @@ export function WalletTransactionTable({
                   }}
                   className={
                     page >= totalPages
-                      ? "pointer-events-none opacity-50 text-white/50"
-                      : "text-white/70 hover:text-white hover:bg-white/10"
+                      ? "pointer-events-none opacity-50 text-zinc-500"
+                      : "text-zinc-300 hover:bg-zinc-900 hover:text-zinc-100"
                   }
                 />
               </PaginationItem>

@@ -1,38 +1,34 @@
-import { Progress } from '@/components/ui/progress'
-import { AlertCircle } from 'lucide-react'
-
-export function StorageUsageBar({ usedMb, maxMb }: { usedMb: number, maxMb: number }) {
-  const percentage = Math.min((usedMb / maxMb) * 100, 100)
-  const isNearLimit = percentage >= 90
-  const isOverLimit = percentage >= 100
+export function StorageUsageBar({
+  usedMb,
+  limitMb,
+}: {
+  usedMb: number;
+  limitMb: number;
+}) {
+  const pct = limitMb > 0 ? Math.min(100, (usedMb / limitMb) * 100) : 0;
+  const isNearLimit = pct >= 85;
 
   return (
-    <div className="space-y-3">
-      <div className="flex justify-between items-center text-sm">
-        <span className="text-white/70">
-          <strong className="text-white">{usedMb.toFixed(2)} MB</strong>
+    <div className="space-y-2.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-xl font-bold tracking-[-0.03em] tabular-nums text-zinc-50">
+          {usedMb.toFixed(1)} MB
         </span>
-        <span className="text-white/50">{maxMb} MB</span>
+        <span className="text-xs tabular-nums text-zinc-500">
+          of {limitMb} MB ({Math.round(pct)}%)
+        </span>
       </div>
-      
-      <Progress 
-        value={percentage} 
-        className={`h-2.5 bg-white/10 [&>div]:transition-all ${isOverLimit ? '[&>div]:bg-red-500' : isNearLimit ? '[&>div]:bg-yellow-500' : '[&>div]:bg-violet-500'}`} 
-      />
-      
-      {isNearLimit && !isOverLimit && (
-        <div className="flex items-center gap-2 text-yellow-400 text-sm mt-2">
-          <AlertCircle className="w-4 h-4" />
-          <span>You are approaching your storage limit. Delete unused files to free up space.</span>
-        </div>
-      )}
 
-      {isOverLimit && (
-        <div className="flex items-center gap-2 text-red-400 text-sm mt-2">
-          <AlertCircle className="w-4 h-4" />
-          <span>Storage limit reached! You cannot upload new files until space is cleared.</span>
-        </div>
-      )}
+      <div className="h-2 overflow-hidden rounded-full bg-zinc-800">
+        <div
+          className={`h-full rounded-full transition-all ${
+            isNearLimit
+              ? "bg-amber-400"
+              : "bg-gradient-to-r from-[#65e6a4] to-[#a5a5ff]"
+          }`}
+          style={{ width: `${Math.max(pct > 0 ? 3 : 0, pct)}%` }}
+        />
+      </div>
     </div>
-  )
+  );
 }

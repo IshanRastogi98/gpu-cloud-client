@@ -1,151 +1,102 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import axios from "axios";
+import { useState, useCallback } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
-import { Menu, LogOut } from "lucide-react";
-import { logger } from "@/lib/logger";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Sheet,
-  SheetContent,
-  SheetTrigger,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import axios from "axios";
+import { Menu, LogOut, Wallet } from "lucide-react";
+import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
-import { Sidebar } from "./Sidebar";
+import { Sidebar, WORKSPACE_NAV, ACCOUNT_NAV } from "./Sidebar";
+import { useVisibleInterval } from "@/hooks/useVisibleInterval";
+import type { ApiResponse } from "@/types/api";
+
+const ALL_NAV = [...WORKSPACE_NAV, ...ACCOUNT_NAV];
 
 export function Topbar() {
+  const pathname = usePathname();
   const { data: session } = useSession();
-  const [gpuStatus, setGpuStatus] = useState<"online" | "offline" | "checking">(
-    "checking",
-  );
+  const [open, setOpen] = useState(false);
+  const [balancePaise, setBalancePaise] = useState<number | null>(null);
 
-  useEffect(() => {
-    let mounted = true;
+  const currentSection =
+    ALL_NAV.find(
+      (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
+    )?.name ?? "Workspace";
 
-    async function checkGpu() {
-      try {
-        const res = await axios.get("/api/gpu/info");
-        if (mounted) setGpuStatus(res.status === 200 ? "online" : "offline");
-      } catch (err) {
-        logger.error({ err }, "[Topbar.checkGpu]");
-        if (mounted) setGpuStatus("offline");
+  const fetchBalance = useCallback(async () => {
+    if (!session?.user?.email) return;
+    try {
+      const res = await axios.get<ApiResponse<{ creditsBalancePaise: number }>>(
+        "/api/user/balance",
+      );
+      if (res.data?.success && res.data.data) {
+        setBalancePaise(res.data.data.creditsBalancePaise);
       }
+    } catch {
+      // Keep last known balance on transient network failure
     }
+  }, [session?.user?.email]);
 
-    checkGpu();
-    const int = setInterval(checkGpu, 30000); // Poll every 30s
-    return () => {
-      mounted = false;
-      clearInterval(int);
-    };
-  }, []);
+  useVisibleInterval(fetchBalance, 30_000, Boolean(session?.user?.email));
 
   return (
-    <header className="sticky top-0 z-40 flex items-center justify-between px-6 h-16 bg-[#0a0a0f]/80 backdrop-blur-md border-b border-white/10">
-      {/* Mobile Sidebar Trigger */}
-      <div className="md:hidden flex items-center">
-        <Sheet>
-          <SheetTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon"
-                className="text-white/70 hover:text-white"
-              />
-            }
-          >
-            <Menu className="w-5 h-5" />
-          </SheetTrigger>
-          <SheetContent
-            side="left"
-            className="p-0 bg-[#0a0a0f] border-r border-white/10 w-64"
-          >
-            <SheetTitle className="sr-only">Navigation Menu</SheetTitle>
-            <Sidebar />
-          </SheetContent>
-        </Sheet>
-      </div>
-
-      <div className="hidden md:flex items-center gap-2">
-        <div className="text-sm text-white/50 font-medium">Dashboard</div>
-      </div>
-
-      {/* Right Actions */}
-      <div className="flex items-center gap-6 ml-auto">
-        {/* GPU Status Indicator */}
-        <div className="flex items-center gap-2">
-          <div className="relative flex h-3 w-3">
-            {gpuStatus === "online" && (
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
-            )}
-            <span
-              className={`relative inline-flex rounded-full h-3 w-3 ${
-                gpuStatus === "online"
-                  ? "bg-green-500"
-                  : gpuStatus === "checking"
-                    ? "bg-yellow-500"
-                    : "bg-red-500"
-              }`}
-            ></span>
-          </div>
-          <span className="text-xs text-white/50 font-medium hidden sm:inline-block">
-            {gpuStatus === "online"
-              ? "GPU Online"
-              : gpuStatus === "checking"
-                ? "Checking..."
-                : "GPU Offline"}
-          </span>
+    <header className="sticky top-0 z-20 flex h-[54px] shrink-0 items-center justify-between border-b border-zinc-800 bg-[#09090b]/85 px-4 backdrop-blur-md md:px-7">
+      <div className="flex items-center gap-3">
+        <div className="md:hidden">
+          <Sheet open={open} onOpenChange={setOpen}>
+            <SheetTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Open navigation"
+                  className="h-8 w-8 rounded-lg border border-zinc-800 bg-zinc-900/70 text-zinc-200 hover:bg-zinc-800"
+                >
+                  <Menu className="h-4 w-4" />
+                </Button>
+              }
+            />
+            <SheetContent
+              side="left"
+              className="w-[248px] border-zinc-800 bg-[#0d0d10] p-0 text-zinc-50"
+            >
+              <Sidebar onNavigate={() => setOpen(false)} />
+            </SheetContent>
+          </Sheet>
         </div>
 
-        {/* User Dropdown */}
-        <DropdownMenu>
-          <DropdownMenuTrigger>
-            <div className="relative h-8 w-8 rounded-full">
-              <Avatar className="h-8 w-8">
-                <AvatarFallback className="bg-violet-600 text-white text-xs">
-                  {session?.user?.name?.substring(0, 2).toUpperCase() ?? "U"}
-                </AvatarFallback>
-              </Avatar>
-            </div>
-          </DropdownMenuTrigger>
+        <div className="flex items-center gap-2 text-[13px] text-zinc-400">
+          <span className="hidden sm:inline text-zinc-500">GPUCloud</span>
+          <span className="hidden sm:inline text-zinc-700">/</span>
+          <span className="font-medium text-zinc-100">{currentSection}</span>
+        </div>
+      </div>
 
-          <DropdownMenuContent
-            align="end"
-            className="w-56 border-white/10 bg-[#12121a] text-white"
-          >
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>
-                <div className="flex flex-col space-y-1">
-                  <p className="text-sm font-medium">{session?.user?.name}</p>
-                  <p className="text-xs text-white/50">
-                    {session?.user?.email}
-                  </p>
-                </div>
-              </DropdownMenuLabel>
+      <div className="flex items-center gap-2.5">
+        <Link
+          href="/billing"
+          className="inline-flex items-center gap-2 rounded-full border border-zinc-800 bg-zinc-900/80 px-3 py-1 text-xs text-zinc-300 transition-colors hover:border-zinc-700 hover:text-zinc-100"
+        >
+          <Wallet className="h-3.5 w-3.5 text-[#65e6a4]" />
+          <span className="hidden sm:inline text-zinc-500">Balance</span>
+          <strong className="font-semibold tabular-nums text-zinc-100">
+            {balancePaise !== null
+              ? `₹${(balancePaise / 100).toFixed(2)}`
+              : "—"}
+          </strong>
+        </Link>
 
-              <DropdownMenuSeparator className="bg-white/10" />
-
-              <DropdownMenuItem
-                onClick={() => signOut()}
-                className="cursor-pointer text-red-400 focus:bg-white/5 focus:text-red-300"
-              >
-                <LogOut className="mr-2 h-4 w-4" />
-                Log out
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => signOut({ callbackUrl: "/auth/login" })}
+          className="h-8 gap-1.5 rounded-lg border border-zinc-800 bg-transparent px-2.5 text-xs text-zinc-400 hover:border-zinc-700 hover:bg-zinc-900 hover:text-zinc-100"
+        >
+          <LogOut className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Sign out</span>
+        </Button>
       </div>
     </header>
   );

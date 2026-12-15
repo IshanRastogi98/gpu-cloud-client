@@ -19,9 +19,9 @@ export function GpuCatalog({
 
   if (loading && gpus.length === 0) {
     return (
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {[1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-48 rounded-xl bg-white/5" />
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        {[1, 2].map((i) => (
+          <Skeleton key={i} className="h-44 rounded-[14px] bg-zinc-900" />
         ))}
       </div>
     );
@@ -29,7 +29,7 @@ export function GpuCatalog({
 
   if (gpus.length === 0) {
     return (
-      <div className="p-8 border border-dashed border-white/10 rounded-xl text-center text-white/40">
+      <div className="rounded-[12px] border border-dashed border-zinc-800 p-8 text-center text-sm text-zinc-500">
         No GPUs currently available. Check back later.
       </div>
     );
@@ -37,8 +37,8 @@ export function GpuCatalog({
 
   return (
     <>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {gpus?.map((gpu) => (
+      <div className="grid grid-cols-1 gap-3">
+        {gpus.map((gpu) => (
           <GpuCard
             key={gpu.name}
             gpu={gpu}

@@ -1,13 +1,6 @@
 import type { GpuSpec } from "@/types/gpu";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
-  CardFooter,
-} from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Cpu, DollarSign } from "lucide-react";
+import { Cpu } from "lucide-react";
 
 export function GpuCard({
   gpu,
@@ -19,38 +12,41 @@ export function GpuCard({
   if (!gpu) return null;
 
   return (
-    <Card className="bg-white/5 border-white/10 backdrop-blur-sm overflow-hidden flex flex-col hover:border-violet-500/50 transition-colors">
-      <CardHeader className="border-b border-white/5 pb-4">
-        <CardTitle className="text-xl font-bold text-white tracking-tight">
-          {gpu.name}
-        </CardTitle>
-      </CardHeader>
+    <div className="flex flex-col justify-between rounded-[14px] border border-zinc-800 bg-[#0d0d10] p-4 transition-colors hover:border-zinc-600">
+      <div>
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="text-[15px] font-semibold tracking-tight text-zinc-100">
+            {gpu.name}
+          </h3>
+          <span className="rounded-full border border-[#65e6a4]/30 bg-[#65e6a4]/10 px-2 py-0.5 text-[11px] font-medium text-[#65e6a4]">
+            Available
+          </span>
+        </div>
 
-      <CardContent className="pt-6 flex-1 space-y-4">
-        <div className="flex items-center gap-3 text-white/70">
-          <Cpu className="w-5 h-5 text-violet-400" />
-          <span className="font-medium">
+        <div className="mt-3 flex items-center gap-2 text-xs text-zinc-400">
+          <Cpu className="h-3.5 w-3.5 text-zinc-500" />
+          <span className="tabular-nums">
             {gpu.cores.toLocaleString()} CUDA Cores
           </span>
         </div>
+      </div>
 
-        <div className="flex items-center gap-3 text-white/70">
-          <DollarSign className="w-5 h-5 text-green-400" />
-          <span className="font-medium text-lg text-white">
-            Rs. {gpu.price / 100}{" "}
-            <span className="text-sm text-white/50 font-normal">/ hr</span>
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800/80 pt-3.5">
+        <div className="whitespace-nowrap tabular-nums">
+          <span className="text-lg font-bold text-zinc-100">
+            ₹{(gpu.price / 100).toFixed(2)}
           </span>
+          <span className="ml-1 text-xs text-zinc-500">/ hr</span>
         </div>
-      </CardContent>
 
-      <CardFooter className="pt-4 border-t border-white/5">
         <Button
           onClick={onSelect}
-          className="w-full bg-violet-600 hover:bg-violet-500 text-white"
+          size="sm"
+          className="h-8 shrink-0 rounded-[9px] bg-zinc-100 px-3 text-xs font-semibold text-zinc-950 hover:bg-zinc-200"
         >
           Select Instance
         </Button>
-      </CardFooter>
-    </Card>
+      </div>
+    </div>
   );
 }

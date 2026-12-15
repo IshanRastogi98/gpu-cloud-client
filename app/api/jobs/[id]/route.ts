@@ -3,7 +3,7 @@ import { logger, formatApiError } from "@/lib/logger";
 import { auth } from "@/app/api/auth/[...nextauth]/route";
 import { db } from "@/lib/db";
 import { jobs, storageUsage } from "@/drizzle/schema";
-import { eq, and, sql, ne } from "drizzle-orm";
+import { eq, and, sql, ne, or, lt } from "drizzle-orm";
 import { ok, fail } from "@/types/api";
 import { deleteFile } from "@/lib/supabase";
 import { extractKeyFromUrl } from "@/lib/storage-shared";
@@ -24,6 +24,7 @@ export async function DELETE(
   }
 
   try {
+    const staleStartingCutoff = new Date(Date.now() - 5 * 60_000);
     const deleted = await db
       .delete(jobs)
       .where(
@@ -31,7 +32,10 @@ export async function DELETE(
           eq(jobs.id, jobId),
           eq(jobs.email, session.user.email.toLowerCase().trim()),
           ne(jobs.status, "processing"),
-          ne(jobs.status, "starting"),
+          or(
+            ne(jobs.status, "starting"),
+            lt(jobs.updatedAt, staleStartingCutoff),
+          ),
         ),
       )
       .returning();

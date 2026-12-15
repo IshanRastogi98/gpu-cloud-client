@@ -1,6 +1,13 @@
-import { logger } from "@/lib/logger";
+"use client";
+
 import { useState } from "react";
+import axios, { type AxiosError } from "axios";
+import { toast } from "sonner";
+import { formatDistanceToNow } from "date-fns";
+import { FileIcon, Trash2, Download } from "lucide-react";
+import { logger } from "@/lib/logger";
 import type { StorageFile } from "@/types/storage";
+import type { ApiResponse } from "@/types/api";
 import {
   Table,
   TableBody,
@@ -10,31 +17,35 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatDistanceToNow } from "date-fns";
-import { FileIcon, Trash2, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { toast } from "sonner";
-import axios, { AxiosError } from "axios";
-import type { ApiResponse } from "@/types/api";
-import { useSession } from "next-auth/react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+
+type StorageFileWithBucket = StorageFile & { bucketName?: string };
 
 export function FileTable({
   files,
   loading,
   onFileDeleted,
 }: {
-  files: StorageFile[];
+  files: StorageFileWithBucket[];
   loading: boolean;
   onFileDeleted: () => void;
 }) {
   const [deletingId, setDeletingId] = useState<string | null>(null);
-
-  const session = useSession();
-  const email = session.data?.user?.email;
+  const [pendingDelete, setPendingDelete] =
+    useState<StorageFileWithBucket | null>(null);
 
   const handleDelete = async (key: string) => {
-    if (!confirm("Are you sure you want to delete this file?")) return;
-
+    setPendingDelete(null);
     setDeletingId(key);
     try {
       const encodedKey = key.split("/").map(encodeURIComponent).join("/");
@@ -47,7 +58,7 @@ export function FileTable({
       } else {
         toast.error(res.data?.message || "Failed to delete file");
       }
-    } catch (err) {
+    } catch (err: unknown) {
       logger.error({ err }, "[FileTable.handleDelete]");
       if (axios.isAxiosError(err)) {
         const axiosError = err as AxiosError<ApiResponse>;
@@ -73,7 +84,7 @@ export function FileTable({
       } else {
         toast.error(res.data?.message || "Failed to get download URL");
       }
-    } catch (err) {
+    } catch (err: unknown) {
       logger.error({ err }, "[FileTable.handleDownload]");
       if (axios.isAxiosError(err)) {
         const axiosError = err as AxiosError<ApiResponse>;
@@ -86,9 +97,9 @@ export function FileTable({
 
   if (loading && files.length === 0) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-3">
         {[1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-14 w-full rounded-lg bg-white/5" />
+          <Skeleton key={i} className="h-14 w-full rounded-[10px] bg-zinc-900" />
         ))}
       </div>
     );
@@ -96,87 +107,109 @@ export function FileTable({
 
   if (files.length === 0) {
     return (
-      <div className="p-8 border border-dashed border-white/10 rounded-xl text-center text-white/40">
-        No files uploaded yet.
+      <div className="rounded-[12px] border border-dashed border-zinc-800 p-8 text-center text-sm text-zinc-500">
+        No files found in this view.
       </div>
     );
   }
 
   return (
-    <div className="rounded-xl border border-white/10 bg-white/5 overflow-hidden backdrop-blur-sm">
-      <Table>
-        <TableHeader className="bg-white/5 border-b border-white/10 hover:bg-transparent">
-          <TableRow className="border-none hover:bg-transparent">
-            <TableHead className="text-white/50 w-[30%]">File Name</TableHead>
-            <TableHead className="text-white/50 w-[15%]">Drive</TableHead>
-            <TableHead className="text-white/50">Job Context</TableHead>
-            <TableHead className="text-white/50 text-right">Size</TableHead>
-            <TableHead className="text-white/50 text-right">Uploaded</TableHead>
-            <TableHead className="text-right text-white/50">Actions</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {files.map((file) => (
-            <TableRow
-              key={file.key}
-              className="border-b border-white/5 hover:bg-white/5 transition-colors"
-            >
-              <TableCell className="font-medium text-white flex items-center gap-3">
-                <FileIcon className="w-4 h-4 text-violet-400 shrink-0" />
-                <span className="truncate">{file.name}</span>
-              </TableCell>
-              <TableCell className="text-white/70">
-                <span className="px-2 py-1 bg-white/5 border border-white/10 rounded-md text-xs uppercase tracking-wider">
-                  {file.key.split("/")[0] === email
-                    ? "results"
-                    : file.key.split("/")[0]}
-                </span>
-              </TableCell>
-              <TableCell className="text-white/70">
-                {file.jobName ? (
-                  <div className="flex flex-col">
-                    <span className="text-white text-sm">{file.jobName}</span>
-                    <span className="text-xs text-white/40">
-                      {file.jobType}
+    <>
+      <div className="overflow-x-auto rounded-[12px] border border-zinc-800 bg-[#0d0d10]">
+        <Table>
+          <TableHeader className="border-b border-zinc-800 bg-zinc-900/50">
+            <TableRow className="border-none hover:bg-transparent">
+              <TableHead className="text-xs text-zinc-400">Name</TableHead>
+              <TableHead className="text-xs text-zinc-400">Drive</TableHead>
+              <TableHead className="text-xs text-zinc-400">Modified</TableHead>
+              <TableHead className="text-xs text-zinc-400">Size</TableHead>
+              <TableHead className="text-right text-xs text-zinc-400">
+                Actions
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {files.map((file) => (
+              <TableRow
+                key={file.key}
+                className="border-b border-zinc-800/80 hover:bg-zinc-900/40"
+              >
+                <TableCell>
+                  <div className="flex items-center gap-2.5">
+                    <FileIcon className="h-4 w-4 shrink-0 text-zinc-500" />
+                    <span className="truncate max-w-[260px] text-sm font-medium text-zinc-100">
+                      {file.name}
                     </span>
                   </div>
-                ) : (
-                  <span className="text-white/30 italic text-sm">None</span>
-                )}
-              </TableCell>
-              <TableCell className="text-right text-white/70">
-                {(file.size / 1024 / 1024).toFixed(2)} MB
-              </TableCell>
-              <TableCell className="text-right text-white/50">
-                {formatDistanceToNow(new Date(file.uploadedAt), {
-                  addSuffix: true,
-                })}
-              </TableCell>
-              <TableCell className="text-right">
-                <div className="flex items-center justify-end gap-2">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="text-white/40 hover:text-green-400 hover:bg-white/5 h-8 w-8"
-                    onClick={() => handleDownload(file)}
-                  >
-                    <Download className="w-4 h-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="text-white/40 hover:text-red-400 hover:bg-white/5 h-8 w-8"
-                    onClick={() => handleDelete(file.key)}
-                    disabled={deletingId === file.key}
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
-                </div>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
+                </TableCell>
+                <TableCell>
+                  <span className="rounded-md border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-400">
+                    {file.bucketName || "Storage"}
+                  </span>
+                </TableCell>
+                <TableCell className="text-xs text-zinc-400">
+                  {formatDistanceToNow(new Date(file.uploadedAt), {
+                    addSuffix: true,
+                  })}
+                </TableCell>
+                <TableCell className="font-mono text-xs tabular-nums text-zinc-300">
+                  {(file.size / (1024 * 1024)).toFixed(2)} MB
+                </TableCell>
+                <TableCell className="text-right">
+                  <div className="inline-flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
+                      onClick={() => handleDownload(file)}
+                      aria-label={`Download ${file.name}`}
+                    >
+                      <Download className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 text-zinc-400 hover:bg-zinc-900 hover:text-red-400"
+                      disabled={deletingId === file.key}
+                      onClick={() => setPendingDelete(file)}
+                      aria-label={`Delete ${file.name}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+
+      <AlertDialog
+        open={Boolean(pendingDelete)}
+        onOpenChange={(o) => !o && setPendingDelete(null)}
+      >
+        <AlertDialogContent className="border-zinc-800 bg-[#141418] text-zinc-50">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Delete &ldquo;{pendingDelete?.name}&rdquo;?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-zinc-400">
+              This permanently removes the file from your workspace storage.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="border-zinc-800 bg-transparent text-zinc-300 hover:bg-zinc-900">
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => pendingDelete && handleDelete(pendingDelete.key)}
+              className="bg-red-600 text-white hover:bg-red-500"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }

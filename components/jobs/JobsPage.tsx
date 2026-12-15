@@ -1,32 +1,29 @@
 "use client";
-import { logger } from "@/lib/logger";
-import axios, { AxiosError } from "axios";
-import type { ApiResponse } from "@/types/api";
 
-import { useState, useEffect } from "react";
-import { useSession } from "next-auth/react";
-import { List } from "lucide-react";
-import { SubmitJobForm } from "./SubmitJobForm";
-import { JobList } from "./JobList";
-import type { Job } from "@/types/job";
+import { useState, useCallback } from "react";
+import axios from "axios";
 import { toast } from "sonner";
+import { logger } from "@/lib/logger";
+import { useVisibleInterval } from "@/hooks/useVisibleInterval";
+import type { ApiResponse } from "@/types/api";
+import type { Job } from "@/types/job";
+import { JobList } from "./JobList";
+import { SubmitJobForm } from "./SubmitJobForm";
 
 export function JobsPage() {
-  const { data: session } = useSession();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const fetchJobs = async () => {
-    if (!session?.user?.email) return;
+  const fetchJobs = useCallback(async () => {
     try {
-      const res = await axios.get<ApiResponse<Job[]>>(`/api/jobs/my`);
-      if (res.data?.success) {
-        setJobs(res.data.data ?? []);
+      const res = await axios.get<ApiResponse<Job[]>>("/api/jobs/my");
+      if (res.data?.success && res.data.data) {
+        setJobs(res.data.data);
       } else {
         toast.error(res.data?.message || "Failed to fetch jobs");
       }
-    } catch (err) {
-      logger.error({ err: err }, "[JobsPage]");
+    } catch (err: unknown) {
+      logger.error({ err }, "[JobsPage]");
       if (axios.isAxiosError(err)) {
         toast.error(err.response?.data?.message || "Failed to fetch jobs");
       } else {
@@ -35,32 +32,77 @@ export function JobsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  useEffect(() => {
-    fetchJobs();
-    const int = setInterval(fetchJobs, 3000); // refreshing every 3000ms
-    return () => clearInterval(int);
-  }, [session?.user?.email]);
+  useVisibleInterval(fetchJobs, 5000);
+
+  const activeCount = jobs.filter((j) =>
+    ["pending", "queued", "processing"].includes(j.status),
+  ).length;
+  const completedCount = jobs.filter((j) => j.status === "completed").length;
 
   return (
-    <div className="space-y-12">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-white flex items-center gap-3">
-            <List className="w-8 h-8 text-violet-400" />
-            Background Jobs
+          <h1 className="text-[22px] font-bold tracking-[-0.03em] text-zinc-50">
+            Jobs
           </h1>
-          <p className="text-white/50 mt-2 text-lg">
-            Submit and track rendering and compute tasks.
+          <p className="mt-1 text-[13px] text-zinc-400">
+            Submit background video encoding or Blender rendering jobs and track
+            their execution.
           </p>
         </div>
+
         <SubmitJobForm onJobSubmitted={fetchJobs} />
       </div>
 
-      <div className="space-y-6">
-        <JobList jobs={jobs} loading={loading} onRefresh={fetchJobs} />
+      {/* 3 KPI cards */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="gpu-panel rounded-[14px] p-4">
+          <div className="text-xs text-zinc-400">Total jobs</div>
+          <div className="mt-2.5 text-2xl font-bold tracking-[-0.04em] tabular-nums text-zinc-50">
+            {jobs.length}
+          </div>
+          <div className="mt-1.5 text-xs text-zinc-500">
+            All recorded submissions
+          </div>
+        </div>
+
+        <div className="gpu-panel rounded-[14px] p-4">
+          <div className="text-xs text-zinc-400">Active / Queued</div>
+          <div className="mt-2.5 text-2xl font-bold tracking-[-0.04em] tabular-nums text-zinc-50">
+            {activeCount}
+          </div>
+          <div className="mt-1.5 text-xs text-[#65e6a4]">
+            {activeCount > 0 ? "Pipeline running" : "Queue idle"}
+          </div>
+        </div>
+
+        <div className="gpu-panel rounded-[14px] p-4">
+          <div className="text-xs text-zinc-400">Completed</div>
+          <div className="mt-2.5 text-2xl font-bold tracking-[-0.04em] tabular-nums text-zinc-50">
+            {completedCount}
+          </div>
+          <div className="mt-1.5 text-xs text-zinc-500">
+            Ready to download
+          </div>
+        </div>
       </div>
+
+      <section className="gpu-panel rounded-[16px] p-5">
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-[15px] font-semibold text-zinc-100">
+              Your job queue
+            </h2>
+            <p className="mt-0.5 text-xs text-zinc-500">
+              Expand any row to view pipeline stages, parameters, or errors.
+            </p>
+          </div>
+        </div>
+        <JobList jobs={jobs} loading={loading} onRefresh={fetchJobs} />
+      </section>
     </div>
   );
 }

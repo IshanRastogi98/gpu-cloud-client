@@ -1,22 +1,34 @@
-import { logger } from "@/lib/logger";
+"use client";
+
 import { useState } from "react";
-import type { Job } from "@/types/job";
-import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import axios from "axios";
+import { toast } from "sonner";
+import { formatDistanceToNow } from "date-fns";
 import {
-  FileCode,
   ChevronDown,
   ChevronUp,
+  FileCode,
   Trash2,
   RotateCw,
+  Ban,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { toast } from "sonner";
-import axios, { AxiosError } from "axios";
+import { logger } from "@/lib/logger";
 import type { ApiResponse } from "@/types/api";
+import type { Job } from "@/types/job";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { ProgressPipeline } from "./ProgressPipeline";
 import { DownloadButton } from "./DownloadButton";
-import { formatDistanceToNow } from "date-fns";
 
 export function JobRow({
   job,
@@ -28,46 +40,22 @@ export function JobRow({
   const [expanded, setExpanded] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
-  const handleRetry = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!confirm("Are you sure you want to retry this job?")) return;
-
-    setRetrying(true);
-    try {
-      const res = await axios.post<ApiResponse>(`/api/jobs/${job.id}/retry`);
-      if (res.data?.success) {
-        toast.success("Job retried successfully");
-        onActionComplete();
-      } else {
-        toast.error(res.data?.message || "Failed to retry job");
-      }
-    } catch (err) {
-      logger.error({ err: err }, "[JobRow]");
-      if (axios.isAxiosError(err)) {
-        toast.error(err.response?.data?.message || "Failed to retry job");
-      } else {
-        toast.error("Failed to retry job");
-      }
-    } finally {
-      setRetrying(false);
-    }
-  };
-  const handleDelete = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!confirm("Are you sure you want to delete this job?")) return;
-
+  const handleDelete = async () => {
+    setConfirmDeleteOpen(false);
     setDeleting(true);
     try {
-      const res = await axios.delete<ApiResponse>(`/api/jobs/${job.id}`, {});
+      const res = await axios.delete<ApiResponse>(`/api/jobs/${job.id}`);
       if (res.data?.success) {
-        toast.success("Job deleted successfully");
+        toast.success("Job deleted");
         onActionComplete();
       } else {
         toast.error(res.data?.message || "Failed to delete job");
       }
-    } catch (err) {
-      logger.error({ err: err }, "[JobRow]");
+    } catch (err: unknown) {
+      logger.error({ err }, "[JobRow.handleDelete]");
       if (axios.isAxiosError(err)) {
         toast.error(err.response?.data?.message || "Failed to delete job");
       } else {
@@ -78,43 +66,107 @@ export function JobRow({
     }
   };
 
-  const getStatusColor = () => {
-    switch (job.status) {
-      case "completed":
-        return "border-green-500/50 text-green-400 bg-green-500/10";
-      case "failed":
-        return "border-red-500/50 text-red-400 bg-red-500/10";
-      case "processing":
-        return "border-violet-500/50 text-violet-400 bg-violet-500/10";
-      default:
-        return "border-white/20 text-white/70 bg-white/5";
+  const handleCancel = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setCancelling(true);
+    try {
+      const res = await axios.post<ApiResponse>(`/api/jobs/${job.id}/cancel`);
+      if (res.data?.success) {
+        toast.success("Job cancelled");
+        onActionComplete();
+      } else {
+        toast.error(res.data?.message || "Failed to cancel job");
+      }
+    } catch (err: unknown) {
+      logger.error({ err }, "[JobRow.handleCancel]");
+      if (axios.isAxiosError(err)) {
+        toast.error(err.response?.data?.message || "Failed to cancel job");
+      } else {
+        toast.error("Failed to cancel job");
+      }
+    } finally {
+      setCancelling(false);
     }
   };
 
+  const handleRetry = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setRetrying(true);
+    try {
+      const res = await axios.post<ApiResponse>(`/api/jobs/${job.id}/retry`);
+      if (res.data?.success) {
+        toast.success("Job re-queued");
+        onActionComplete();
+      } else {
+        toast.error(res.data?.message || "Failed to retry job");
+      }
+    } catch (err: unknown) {
+      logger.error({ err }, "[JobRow.handleRetry]");
+      if (axios.isAxiosError(err)) {
+        toast.error(err.response?.data?.message || "Failed to retry job");
+      } else {
+        toast.error("Failed to retry job");
+      }
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  const statusBadgeClass = (() => {
+    switch (job.status) {
+      case "completed":
+        return "border-[#65e6a4]/30 bg-[#65e6a4]/10 text-[#65e6a4]";
+      case "failed":
+        return "border-red-500/30 bg-red-500/10 text-red-300";
+      case "cancelled":
+        return "border-amber-500/30 bg-amber-500/10 text-amber-300";
+      case "processing":
+        return "border-indigo-400/30 bg-indigo-500/10 text-indigo-300";
+      default:
+        return "border-zinc-700 bg-zinc-900 text-zinc-300";
+    }
+  })();
+
+  const isCancellable = ["pending", "queued", "starting", "processing"].includes(
+    job.status,
+  );
+  const busy = deleting || retrying || cancelling;
+
   return (
-    <Card
-      className={`bg-white/5 border-white/10 backdrop-blur-sm overflow-hidden transition-all duration-300 ${expanded ? "border-white/20 ring-1 ring-white/10" : "hover:border-white/20 hover:bg-white/10 cursor-pointer"}`}
-      onClick={() => !expanded && setExpanded(true)}
-    >
-      <CardContent className="p-0">
-        {/* Compact Header Row */}
-        <div className="p-4 sm:px-6 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4 flex-1 overflow-hidden">
-            <div className="p-2 bg-violet-500/10 rounded-lg text-violet-400 hidden sm:block">
-              <FileCode className="w-5 h-5" />
+    <>
+      <div
+        onClick={() => !expanded && setExpanded(true)}
+        className={`overflow-hidden rounded-[12px] border bg-[#0d0d10] transition-colors ${
+          expanded
+            ? "border-zinc-700"
+            : "cursor-pointer border-zinc-800 hover:border-zinc-700"
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <div className="hidden rounded-lg border border-zinc-800 bg-zinc-900 p-2 text-zinc-300 sm:block">
+              <FileCode className="h-4 w-4" />
             </div>
-            <div className="truncate">
-              <h3 className="font-semibold text-white truncate text-base">
-                {job.jobName}
-              </h3>
-              <h4 className="font-semibold text-white truncate text-base">
-                {(job.fileSize / 1000 / 1000 / 1000).toFixed(2)} GB
-              </h4>
-              <div className="flex items-center gap-2 text-xs text-white/50 mt-1">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="truncate text-sm font-semibold text-zinc-100">
+                  {job.jobName}
+                </h3>
+                {job.computeMode && (
+                  <span className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-400">
+                    {job.computeMode}
+                  </span>
+                )}
+              </div>
+              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
                 <span className="capitalize">
-                  {job.jobType.replace("_", " ")}
+                  {job.jobType.replace(/[-_]/g, " ")}
                 </span>
-                <span>•</span>
+                <span>·</span>
+                <span className="tabular-nums">
+                  {(job.fileSize / (1024 * 1024)).toFixed(2)} MB
+                </span>
+                <span>·</span>
                 <span>
                   {formatDistanceToNow(new Date(job.createdAt), {
                     addSuffix: true,
@@ -124,65 +176,134 @@ export function JobRow({
             </div>
           </div>
 
-          <div className="flex items-center gap-4 shrink-0">
-            <Badge variant="outline" className={getStatusColor()}>
+          <div className="flex shrink-0 items-center gap-2">
+            <Badge variant="outline" className={statusBadgeClass}>
               {job.status === "processing" ? `${job.progress}%` : job.status}
             </Badge>
 
             {job.status === "completed" && <DownloadButton jobId={job.id} />}
 
-            <Button
-              variant="ghost"
-              size="icon"
-              className="text-white/40 hover:text-red-400 hover:bg-white/5"
-              onClick={handleDelete}
-              disabled={deleting || retrying}
-            >
-              <Trash2 className="w-4 h-4" />
-            </Button>
+            {isCancellable && (
+              <Button
+                variant="ghost"
+                size="icon"
+                title="Cancel job"
+                aria-label="Cancel job"
+                className="h-8 w-8 text-zinc-400 hover:bg-zinc-900 hover:text-amber-300"
+                onClick={handleCancel}
+                disabled={busy}
+              >
+                <Ban className="h-4 w-4" />
+              </Button>
+            )}
+
             {job.status === "failed" && (
               <Button
                 variant="ghost"
                 size="icon"
-                className="text-white/40 hover:text-green-400 hover:bg-white/5"
+                title="Retry job"
+                aria-label="Retry job"
+                className="h-8 w-8 text-zinc-400 hover:bg-zinc-900 hover:text-[#65e6a4]"
                 onClick={handleRetry}
-                disabled={retrying || deleting}
+                disabled={busy}
               >
-                <RotateCw className="w-4 h-4" />
+                <RotateCw className="h-4 w-4" />
               </Button>
             )}
 
+            <Button
+              variant="ghost"
+              size="icon"
+              title="Delete job"
+              aria-label="Delete job"
+              className="h-8 w-8 text-zinc-400 hover:bg-zinc-900 hover:text-red-400"
+              onClick={(e) => {
+                e.stopPropagation();
+                setConfirmDeleteOpen(true);
+              }}
+              disabled={busy}
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 setExpanded(!expanded);
               }}
-              className="text-white/40 hover:text-white p-1"
+              aria-label={expanded ? "Collapse job details" : "Expand job details"}
+              className="rounded p-1 text-zinc-500 hover:text-zinc-200"
             >
               {expanded ? (
-                <ChevronUp className="w-5 h-5" />
+                <ChevronUp className="h-4 w-4" />
               ) : (
-                <ChevronDown className="w-5 h-5" />
+                <ChevronDown className="h-4 w-4" />
               )}
             </button>
           </div>
         </div>
 
-        {/* Expanded Pipeline Details */}
         {expanded && (
-          <div className="px-4 sm:px-6 pb-6 pt-2 border-t border-white/5 bg-black/20">
-            <div className="mt-4">
-              <h4 className="text-sm font-medium text-white/70 mb-4">
-                Pipeline Execution Stages
-              </h4>
-              <ProgressPipeline
-                stages={job.stages}
-                currentStatus={job.status}
-              />
+          <div className="space-y-4 border-t border-zinc-800/80 bg-[#09090b]/60 px-4 py-4">
+            <ProgressPipeline status={job.status} />
+
+            <div className="grid grid-cols-1 gap-2 text-xs text-zinc-400 sm:grid-cols-3">
+              <div>
+                <span className="text-zinc-500">Input: </span>
+                <span className="font-mono text-zinc-200">
+                  {job.fileName || job.jobName}
+                </span>
+              </div>
+              {job.effectiveRatePaise != null && (
+                <div>
+                  <span className="text-zinc-500">Rate: </span>
+                  <span className="tabular-nums text-zinc-200">
+                    ₹{(job.effectiveRatePaise / 100).toFixed(2)}/hr
+                  </span>
+                </div>
+              )}
+              {job.durationSec != null && (
+                <div>
+                  <span className="text-zinc-500">Duration: </span>
+                  <span className="tabular-nums text-zinc-200">
+                    {job.durationSec}s
+                  </span>
+                </div>
+              )}
             </div>
+
+            {job.errorMessage && (
+              <div className="rounded-[10px] border border-red-500/25 bg-red-500/10 p-3 text-xs text-red-300">
+                <strong>Error:</strong> {job.errorMessage}
+              </div>
+            )}
           </div>
         )}
-      </CardContent>
-    </Card>
+      </div>
+
+      <AlertDialog open={confirmDeleteOpen} onOpenChange={setConfirmDeleteOpen}>
+        <AlertDialogContent className="border-zinc-800 bg-[#141418] text-zinc-50">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete job &ldquo;{job.jobName}&rdquo;?</AlertDialogTitle>
+            <AlertDialogDescription className="text-zinc-400">
+              This will permanently remove this job record and any associated
+              files.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="border-zinc-800 bg-transparent text-zinc-300 hover:bg-zinc-900">
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDelete}
+              className="bg-red-600 text-white hover:bg-red-500"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }

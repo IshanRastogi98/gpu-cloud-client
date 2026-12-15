@@ -1,63 +1,67 @@
 import type { LiveGpuInfo } from "@/types/host_nodes";
-import { Card, CardContent } from "@/components/ui/card";
-import { Zap, Database, Cpu, Settings } from "lucide-react";
-import { Progress } from "@/components/ui/progress";
+import { Cpu, Database, Settings } from "lucide-react";
 
 export function GpuStatsCard({ gpu }: { gpu: LiveGpuInfo }) {
-  const vramPercent = (gpu.vram_used_mb / gpu.vram_total_mb) * 100;
-
-  const getUtilColorClass = (p: number) => {
-    if (p < 50) return "[&>div]:bg-green-500";
-    if (p < 85) return "[&>div]:bg-yellow-500";
-    return "[&>div]:bg-red-500";
-  };
+  const vramPercent =
+    gpu.vram_total_mb > 0
+      ? Math.round((gpu.vram_used_mb / gpu.vram_total_mb) * 100)
+      : 0;
 
   return (
-    <Card className="bg-white/5 border-white/10 backdrop-blur-sm h-full">
-      <CardContent className="p-6 h-full flex flex-col justify-between">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-8 gap-4">
+    <div className="gpu-panel flex h-full flex-col justify-between rounded-[16px] p-5">
+      <div>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-xl font-bold text-white tracking-tight">
-              {gpu.gpu_name}
+            <h3 className="text-[15px] font-semibold text-zinc-100">
+              GPU telemetry
             </h3>
+            <p className="mt-0.5 text-xs text-zinc-400">{gpu.gpu_name}</p>
           </div>
 
-          <div className="flex items-center gap-6 text-sm bg-black/20 p-3 rounded-lg border border-white/5">
-            <div className="flex items-center gap-2">
-              <Cpu className="w-4 h-4 text-violet-400" />
-              <span className="text-white font-medium">{gpu.cores} Cores</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Settings className="w-4 h-4 text-gray-400" />
-              <span className="text-white font-medium">
-                Driver {gpu.driver_version}
+          <div className="flex items-center gap-3 text-xs text-zinc-400">
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#0d0d10] px-2.5 py-1">
+              <Cpu className="h-3.5 w-3.5 text-zinc-400" />
+              <span className="tabular-nums text-zinc-200">
+                {gpu.cores} Cores
               </span>
-            </div>
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#0d0d10] px-2.5 py-1">
+              <Settings className="h-3.5 w-3.5 text-zinc-400" />
+              <span className="text-zinc-200">Driver {gpu.driver_version}</span>
+            </span>
           </div>
+        </div>
+      </div>
+
+      <div className="space-y-2.5 rounded-[12px] border border-zinc-800 bg-[#0d0d10] p-4">
+        <div className="flex items-center justify-between text-xs">
+          <span className="inline-flex items-center gap-1.5 font-medium text-zinc-300">
+            <Database className="h-3.5 w-3.5 text-zinc-400" />
+            VRAM Usage
+          </span>
+          <span className="font-mono font-semibold tabular-nums text-zinc-100">
+            {vramPercent}%
+          </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-8 mt-auto">
-          {/* VRAM Bar */}
-          <div className="space-y-3">
-            <div className="flex justify-between text-sm">
-              <div className="flex items-center gap-2 text-white/70 font-medium">
-                <Database className="w-4 h-4 text-blue-400" /> VRAM Usage
-              </div>
-              <span className="text-white font-medium">
-                {Math.round(vramPercent)}%
-              </span>
-            </div>
-            <Progress
-              value={vramPercent}
-              className={`h-2.5 bg-white/10 ${getUtilColorClass(vramPercent)}`}
-            />
-            <div className="text-xs text-white/40 text-right">
-              {(gpu.vram_used_mb / 1024).toFixed(1)}GB /{" "}
-              {(gpu.vram_total_mb / 1024).toFixed(1)}GB
-            </div>
-          </div>
+        <div className="h-2 overflow-hidden rounded-full bg-zinc-800">
+          <div
+            className={`h-full rounded-full transition-all ${
+              vramPercent >= 85
+                ? "bg-red-400"
+                : vramPercent >= 50
+                  ? "bg-amber-400"
+                  : "bg-gradient-to-r from-[#65e6a4] to-[#a5a5ff]"
+            }`}
+            style={{ width: `${Math.max(3, vramPercent)}%` }}
+          />
         </div>
-      </CardContent>
-    </Card>
+
+        <div className="text-right font-mono text-[11px] tabular-nums text-zinc-500">
+          {(gpu.vram_used_mb / 1024).toFixed(1)} GB /{" "}
+          {(gpu.vram_total_mb / 1024).toFixed(1)} GB
+        </div>
+      </div>
+    </div>
   );
 }

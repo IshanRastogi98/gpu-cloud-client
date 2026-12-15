@@ -1,11 +1,13 @@
 "use client";
+
 import { useEffect, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import axios, { AxiosError } from "axios";
+import axios from "axios";
 import type { ApiResponse } from "@/types/api";
 import { toast } from "sonner";
 import { useCountdown } from "usehooks-ts";
+import { AuthShell } from "@/components/auth/AuthShell";
 
 function VerifyContent() {
   const router = useRouter();
@@ -22,9 +24,10 @@ function VerifyContent() {
     countStart: process.env.NODE_ENV !== "production" ? 5 : 60,
     intervalMs: 1000,
   });
+
   useEffect(() => {
     if (count > 0) startCountdown();
-  }, [startCountdown]);
+  }, [count, startCountdown]);
 
   const handleResend = async () => {
     if (resending || count > 0) return;
@@ -46,7 +49,7 @@ function VerifyContent() {
         const errorMsg = res.data?.message ?? "Failed to resend code";
         toast.error(errorMsg);
       }
-    } catch (err) {
+    } catch (err: unknown) {
       let errorMsg = "An unexpected error occurred";
       if (axios.isAxiosError(err)) {
         errorMsg = err.response?.data?.message ?? errorMsg;
@@ -77,7 +80,7 @@ function VerifyContent() {
         setError(errorMsg);
         toast.error(errorMsg);
       }
-    } catch (err) {
+    } catch (err: unknown) {
       let errorMsg = "An unexpected error occurred";
       if (axios.isAxiosError(err)) {
         errorMsg = err.response?.data?.message ?? errorMsg;
@@ -90,97 +93,100 @@ function VerifyContent() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#0a0a0f] px-4">
-      <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center gap-2 text-2xl font-bold text-white">
-            <span className="text-violet-400">⬡</span> GPUCloud
-          </div>
-          <p className="mt-2 text-sm text-white/50">Verify your email</p>
-        </div>
-
-        <div className="bg-white/5 border border-white/10 rounded-2xl p-8 backdrop-blur-xl">
-          {success ? (
-            <div className="text-center py-4">
-              <div className="text-4xl mb-3">✓</div>
-              <p className="text-white font-medium">Email verified!</p>
-              <p className="text-sm text-white/50 mt-1">
-                Redirecting to sign in…
-              </p>
-            </div>
-          ) : (
-            <>
-              <p className="text-sm text-white/60 mb-6">
-                We sent a 6-digit code to{" "}
-                <span className="text-white font-medium">{email}</span>.
-                {!process.env.NEXT_PUBLIC_PROD && (
-                  <span className="text-violet-400">
-                    {" "}
-                    (Dev: check server console for code)
-                  </span>
-                )}
-              </p>
-
-              {error && (
-                <div className="mb-4 px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm">
-                  {error}
-                </div>
-              )}
-
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <input
-                  type="text"
-                  required
-                  maxLength={6}
-                  value={code}
-                  onChange={(e) =>
-                    setCode(e.target.value.replace(/\D/g, "").slice(0, 6))
-                  }
-                  placeholder="000000"
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-4 text-2xl text-center font-mono text-white tracking-[0.5em] placeholder:text-white/15 focus:outline-none focus:border-violet-500 transition-colors"
-                />
-
-                <button
-                  type="submit"
-                  disabled={loading || code.length < 6}
-                  className="w-full bg-violet-600 hover:bg-violet-500 disabled:opacity-40 rounded-xl px-4 py-3 text-sm font-semibold text-white transition-all"
-                >
-                  {loading ? "Verifying…" : "Verify email"}
-                </button>
-              </form>
-
-              <div className="mt-6 flex flex-col gap-3">
-                <div className="flex justify-center items-center gap-2 text-xs text-white/50">
-                  <span>Didn't receive the code?</span>
-                  <button
-                    type="button"
-                    onClick={handleResend}
-                    disabled={resending || count > 0}
-                    className="text-violet-400 hover:text-violet-300 font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                  >
-                    {resending
-                      ? "Resending..."
-                      : count > 0
-                        ? `Resend in ${count}s`
-                        : "Resend email"}
-                  </button>
-                </div>
-
-                <p className="text-center text-xs text-white/30">
-                  Wrong email?{" "}
-                  <Link
-                    href="/auth/register"
-                    className="text-violet-400 hover:text-violet-300 font-medium"
-                  >
-                    Go back
-                  </Link>
-                </p>
-              </div>
-            </>
-          )}
-        </div>
+    <AuthShell
+      eyebrow="Email Verification"
+      title="Verify your email address."
+      description="Enter the 6-digit verification code sent to your inbox to activate workspace access."
+    >
+      <div className="mb-5">
+        <h2 className="text-[20px] font-semibold tracking-[-0.02em]">
+          Enter verification code
+        </h2>
+        <p className="mt-1 text-[13px] text-zinc-400">
+          Sent to{" "}
+          <span className="font-medium text-zinc-100">
+            {email || "your email"}
+          </span>
+          .
+        </p>
       </div>
-    </div>
+
+      {success ? (
+        <div className="rounded-[12px] border border-[#65e6a4]/30 bg-[#65e6a4]/10 p-5 text-center">
+          <div className="text-2xl font-bold text-[#65e6a4]">✓</div>
+          <p className="mt-2 font-medium text-zinc-100">Email verified!</p>
+          <p className="mt-1 text-xs text-zinc-400">
+            Redirecting to sign in…
+          </p>
+        </div>
+      ) : (
+        <>
+          {!process.env.NEXT_PUBLIC_PROD && (
+            <div className="mb-4 rounded-[10px] border border-zinc-800 bg-zinc-900/70 px-3.5 py-2.5 text-xs text-zinc-300">
+              Dev environment: check server console for the verification code.
+            </div>
+          )}
+
+          {error && (
+            <div className="mb-4 rounded-[10px] border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-[13px] text-red-300">
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <input
+              type="text"
+              inputMode="numeric"
+              required
+              maxLength={6}
+              value={code}
+              onChange={(e) =>
+                setCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+              }
+              placeholder="000000"
+              aria-label="6-digit verification code"
+              className="w-full rounded-[10px] border border-zinc-800 bg-[#0c0c0e] px-4 py-3.5 text-center font-mono text-2xl tracking-[0.45em] text-zinc-100 placeholder:text-zinc-700 focus:border-zinc-500 focus:outline-none"
+            />
+
+            <button
+              type="submit"
+              disabled={loading || code.length < 6}
+              className="w-full rounded-[10px] bg-zinc-100 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              {loading ? "Verifying…" : "Verify email"}
+            </button>
+          </form>
+
+          <div className="mt-5 space-y-2.5 text-center text-xs text-zinc-500">
+            <div className="flex items-center justify-center gap-2">
+              <span>Code expires in 15 minutes.</span>
+              <button
+                type="button"
+                onClick={handleResend}
+                disabled={resending || count > 0}
+                className="font-medium text-zinc-200 underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {resending
+                  ? "Resending…"
+                  : count > 0
+                    ? `Resend in ${count}s`
+                    : "Resend code"}
+              </button>
+            </div>
+
+            <p>
+              Wrong email?{" "}
+              <Link
+                href="/auth/register"
+                className="font-medium text-zinc-200 underline-offset-4 hover:underline"
+              >
+                Go back
+              </Link>
+            </p>
+          </div>
+        </>
+      )}
+    </AuthShell>
   );
 }
 
@@ -188,8 +194,8 @@ export default function VerifyEmailPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center bg-[#0a0a0f] px-4">
-          <div className="w-full max-w-md h-96 bg-white/5 border border-white/10 rounded-2xl animate-pulse"></div>
+        <div className="min-h-screen flex items-center justify-center bg-[#09090b] px-4">
+          <div className="h-96 w-full max-w-md animate-pulse rounded-[20px] border border-zinc-800 bg-[#141418]" />
         </div>
       }
     >
