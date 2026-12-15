@@ -71,6 +71,13 @@
       "when": 1796131456849,
       "tag": "0009_harden_schema_and_cascades",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797292745235,
+      "tag": "0010_job_leases_and_billing",
+      "breakpoints": true
     }
   ]
 }

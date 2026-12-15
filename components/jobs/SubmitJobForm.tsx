@@ -27,7 +27,7 @@ import type { JobType } from "@/types/job";
 import { extensionMap } from "@/lib/schemas/job.schema";
 
 const MAX_STORAGE_MB = parseInt(
-  process.env.NEXT_PUBLIC_MAX_JOB_SIZE || "36",
+  process.env.NEXT_PUBLIC_MAX_JOB_SIZE || "64",
   10,
 );
 
@@ -38,7 +38,7 @@ export function SubmitJobForm({
 }) {
   const [open, setOpen] = useState(false);
   const [jobName, setJobName] = useState("");
-  const [jobType, setJobType] = useState<JobType>("Video Rendering");
+  const [jobType, setJobType] = useState<JobType>("Video Encoding");
   const [file, setFile] = useState<File | null>(null);
 
   const [uploading, setUploading] = useState(false);
@@ -188,13 +188,7 @@ export function SubmitJobForm({
                 <SelectValue placeholder="Select type" />
               </SelectTrigger>
               <SelectContent className="bg-[#1a1a24] border-white/10 text-white">
-                <SelectItem value="Video Rendering">Video Rendering</SelectItem>
-                <SelectItem value="Video Upscaling">Video Upscaling</SelectItem>
                 <SelectItem value="Video Encoding">Video Encoding</SelectItem>
-                <SelectItem value="AI Training">AI Training</SelectItem>
-                <SelectItem value="AI Fine-Tuning">AI Fine-Tuning</SelectItem>
-                <SelectItem value="AI Inference">AI Inference</SelectItem>
-                <SelectItem value="Data Processing">Data Processing</SelectItem>
                 <SelectItem value="3D Rendering">3D Rendering</SelectItem>
               </SelectContent>
             </Select>

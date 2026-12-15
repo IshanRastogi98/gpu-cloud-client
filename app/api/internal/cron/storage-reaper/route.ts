@@ -5,10 +5,17 @@ import { jobs } from "@/drizzle/schema";
 import { sql } from "drizzle-orm";
 import { ok, fail } from "@/types/api";
 import { verifyCronSecret } from "@/lib/cron-auth";
-import { supabase, UPLOADS_BUCKET, deleteFile } from "@/lib/supabase";
+import {
+  supabase,
+  UPLOADS_BUCKET,
+  RESULTS_BUCKET,
+  deleteFile,
+} from "@/lib/supabase";
+import { extractKeyFromUrl } from "@/lib/storage-shared";
 
 const MAX_DELETIONS_PER_RUN = 50;
 const ORPHAN_MIN_AGE_MS = 2 * 60 * 60 * 1000;
+const RESULTS_ORPHAN_MIN_AGE_MS = 3 * 60 * 60 * 1000;
 
 export async function GET(req: Request) {
   if (!verifyCronSecret(req)) {
@@ -132,11 +139,131 @@ export async function GET(req: Request) {
         AND COALESCE(su.uploads_used_bytes, 0) <> e.expected_bytes;
     `);
 
+    // 4. Process async cancelled-job result cleanup outbox once presigned PUT URLs have expired (P3V3-5)
+    const pendingResultCleanups = await db.execute<{
+      id: number;
+      email: string;
+      output_url: string | null;
+      result_size: number | null;
+    }>(sql`
+      SELECT id, email, output_url, result_size
+      FROM jobs
+      WHERE output_cleanup_after IS NOT NULL
+        AND output_cleanup_after <= NOW()
+      LIMIT ${MAX_DELETIONS_PER_RUN};
+    `);
+
+    let cleanedCancelledResults = 0;
+    for (const row of pendingResultCleanups.rows) {
+      if (row.output_url) {
+        try {
+          const key = extractKeyFromUrl(row.output_url);
+          await deleteFile("results", key);
+        } catch (delErr) {
+          logger.warn(
+            { err: delErr, jobId: row.id },
+            "[cron/storage-reaper] Failed to delete cancelled job result",
+          );
+        }
+      }
+
+      const refundBytes = Math.max(0, Number(row.result_size ?? 0));
+      await db.execute(sql`
+        WITH cleared AS (
+          UPDATE jobs
+          SET
+            output_url = NULL,
+            result_size = NULL,
+            output_cleanup_after = NULL,
+            output_presign_expires_at = NULL,
+            updated_at = NOW()
+          WHERE id = ${row.id}
+            AND output_cleanup_after IS NOT NULL
+          RETURNING email
+        )
+        UPDATE storage_usage su
+        SET results_used_bytes = GREATEST(0, COALESCE(su.results_used_bytes, 0) - ${refundBytes})
+        FROM cleared c
+        WHERE su.email = c.email
+          AND ${refundBytes} > 0;
+      `);
+      cleanedCancelledResults++;
+    }
+
+    // 5. Exact-key orphan sweep on results/ for slow in-flight uploads or superseded retries >3h old (P3V5-5, P3V6-5)
+    const validResultRows = await db.execute<{ output_url: string }>(sql`
+      SELECT output_url
+      FROM jobs
+      WHERE output_url IS NOT NULL
+        AND (
+          status IN ('completed', 'queued', 'starting', 'processing', 'running')
+          OR (status = 'cancelled' AND output_cleanup_after IS NOT NULL AND output_cleanup_after > NOW())
+        );
+    `);
+
+    const activeResultKeys = new Set<string>();
+    for (const r of validResultRows.rows) {
+      try {
+        activeResultKeys.add(extractKeyFromUrl(r.output_url));
+      } catch {
+        // Ignore unparseable legacy URL
+      }
+    }
+
+    const resultCutoffMs = Date.now() - RESULTS_ORPHAN_MIN_AGE_MS;
+    const orphanResultKeys: string[] = [];
+    let resultCursor: string | undefined;
+
+    if (RESULTS_BUCKET) {
+      do {
+        const { data, error } = await supabase.storage
+          .from(RESULTS_BUCKET)
+          .listV2({ prefix: "results/", limit: 100, cursor: resultCursor });
+
+        if (error) {
+          logger.warn({ error }, "[cron/storage-reaper] results listV2 warning");
+          break;
+        }
+
+        const objects = data?.objects ?? [];
+        for (const obj of objects) {
+          if (orphanResultKeys.length >= MAX_DELETIONS_PER_RUN) break;
+          if (!obj.name || obj.name.endsWith("/")) continue;
+
+          const createdAtMs = obj.created_at
+            ? new Date(obj.created_at).getTime()
+            : 0;
+          if (!createdAtMs || createdAtMs > resultCutoffMs) continue;
+
+          if (!activeResultKeys.has(obj.name)) {
+            orphanResultKeys.push(obj.name);
+          }
+        }
+
+        resultCursor = data?.nextCursor ?? undefined;
+      } while (resultCursor && orphanResultKeys.length < MAX_DELETIONS_PER_RUN);
+    }
+
+    let deletedOrphanResults = 0;
+    for (const key of orphanResultKeys) {
+      try {
+        await deleteFile("results", key);
+        deletedOrphanResults++;
+      } catch (delErr) {
+        logger.warn(
+          { err: delErr, key },
+          "[cron/storage-reaper] Failed to delete orphan result",
+        );
+      }
+    }
+
     logger.info(
       {
         refundedGrants,
         deletedObjects,
         reconciledUsers: reconciled.rowCount,
+        cleanedCancelledResults,
+        deletedOrphanResults,
       },
       "[cron/storage-reaper] Storage reaper complete",
     );
@@ -147,6 +274,8 @@ export async function GET(req: Request) {
           refundedGrants,
           deletedObjects,
           reconciled: reconciled.rowCount,
+          cleanedCancelledResults,
+          deletedOrphanResults,
         },
         "Storage reaper completed",
         200,

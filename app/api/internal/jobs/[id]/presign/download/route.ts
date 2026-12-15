@@ -23,8 +23,16 @@ export async function GET(
       return NextResponse.json(fail("Invalid job ID", 400), { status: 400 });
     }
 
+    const leaseToken =
+      req.headers.get("x-lease-token") ??
+      new URL(req.url).searchParams.get("leaseToken");
+
     const [job] = await db
-      .select({ inputUrl: jobs.inputUrl, status: jobs.status })
+      .select({
+        inputUrl: jobs.inputUrl,
+        status: jobs.status,
+        leaseToken: jobs.leaseToken,
+      })
       .from(jobs)
       .where(
         and(
@@ -41,6 +49,13 @@ export async function GET(
       );
     }
 
+    if (job.leaseToken !== null && job.leaseToken !== leaseToken) {
+      return NextResponse.json(
+        fail("Lease expired or reclaimed", 409),
+        { status: 409 },
+      );
+    }
+
     const key = extractKeyFromUrl(job.inputUrl);
     const signedUrl = await getJobDownloadUrl(key);
 
@@ -54,4 +69,3 @@ export async function GET(
     });
   }
 }
-

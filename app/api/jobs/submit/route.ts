@@ -4,12 +4,13 @@ import { auth } from "@/app/api/auth/[...nextauth]/route";
 import { db } from "@/lib/db";
 import { jobs, storageUsage, uploadGrants } from "@/drizzle/schema";
 import { SubmitJobSchema } from "@/lib/schemas/job.schema";
+import { getEnabledJobSpec, getMaxInputBytes } from "@/lib/job-catalog";
 import { ok, fail } from "@/types/api";
 import { deleteFile, getFinalUrl, getObjectInfo } from "@/lib/supabase";
 import { getUserByEmail } from "@/lib/user";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 
-const MAX_BYTES = (Number(process.env.MAX_STORAGE_MB) || 36) * 1024 * 1024;
+const MAX_BYTES = getMaxInputBytes();
 
 function escapeRegex(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -37,7 +38,15 @@ export async function POST(req: Request) {
       return NextResponse.json(fail("User not found", 404), { status: 404 });
     }
 
-    const { jobName, jobType, fileKey, fileName } = parsed.data;
+    const { jobName, jobType, fileKey, fileName, params } = parsed.data;
+    const spec = getEnabledJobSpec(jobType);
+    if (!spec) {
+      return NextResponse.json(
+        fail(`Unsupported or disabled job type: ${jobType}`, 400),
+        { status: 400 },
+      );
+    }
+    const normalizedParams = spec.paramsSchema.parse(params ?? {});
 
     // Dual-accept caller-bound prefix during 30-day transition from email-keyed paths (F13)
     const prefixes = [
@@ -150,7 +159,8 @@ export async function POST(req: Request) {
         .values({
           email,
           jobName,
-          jobType,
+          jobType: spec.id,
+          params: normalizedParams,
           fileSize: verifiedSize,
           inputUrl,
           status: "queued",

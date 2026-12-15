@@ -104,7 +104,7 @@ describe("quota, upload_grants & storage reaper (F4, F6, F8, F13)", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         context: "job",
-        jobType: "Video Rendering",
+        jobType: "video-encoding",
         fileName: "clip.mp4",
         fileSize: 1024 * 1024,
       }),
@@ -113,7 +113,7 @@ describe("quota, upload_grants & storage reaper (F4, F6, F8, F13)", () => {
     const res = await presignPost(req);
     const body = await res.json();
     expect(res.status).toBe(200);
-    expect(body.data.fileKey).toMatch(new RegExp(`^uploads/${testUserId}/Video-Rendering/`));
+    expect(body.data.fileKey).toMatch(new RegExp(`^uploads/${testUserId}/video-encoding/`));
 
     const [grant] = await db
       .select()
@@ -124,13 +124,13 @@ describe("quota, upload_grants & storage reaper (F4, F6, F8, F13)", () => {
   });
 
   it("2. cross-tenant fileKey is rejected with 403 (F13)", async () => {
-    const foreignKey = `uploads/${crypto.randomUUID()}/Video-Rendering/${crypto.randomUUID()}.mp4`;
+    const foreignKey = `uploads/${crypto.randomUUID()}/video-encoding/${crypto.randomUUID()}.mp4`;
     const req = new Request("http://localhost/api/jobs/submit", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         jobName: "Steal",
-        jobType: "Video Rendering",
+        jobType: "video-encoding",
         fileKey: foreignKey,
         fileName: "clip.mp4",
         fileSize: 1000,
@@ -147,7 +147,7 @@ describe("quota, upload_grants & storage reaper (F4, F6, F8, F13)", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         context: "job",
-        jobType: "Video Rendering",
+        jobType: "video-encoding",
         fileName: "render.mp4",
         fileSize: 1_000_000,
       }),
@@ -166,7 +166,7 @@ describe("quota, upload_grants & storage reaper (F4, F6, F8, F13)", () => {
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
               jobName: `Parallel ${idx}`,
-              jobType: "Video Rendering",
+              jobType: "video-encoding",
               fileKey,
               fileName: "render.mp4",
               fileSize: 1_000_000,
@@ -193,9 +193,9 @@ describe("quota, upload_grants & storage reaper (F4, F6, F8, F13)", () => {
       .values({
         email: testEmail,
         jobName: "Job 1",
-        jobType: "Video Rendering",
+        jobType: "video-encoding",
         fileSize: 5_000_000,
-        inputUrl: `https://x.supabase.co/storage/v1/object/sign/uploads/uploads/${testUserId}/Video-Rendering/${crypto.randomUUID()}.mp4`,
+        inputUrl: `https://x.supabase.co/storage/v1/object/sign/uploads/uploads/${testUserId}/video-encoding/${crypto.randomUUID()}.mp4`,
         status: "processing",
         startedAt: new Date(Date.now() - 120_000),
       })
@@ -249,7 +249,7 @@ describe("quota, upload_grants & storage reaper (F4, F6, F8, F13)", () => {
     await db.insert(uploadGrants).values({
       userId: testUserId,
       email: testEmail,
-      fileKey: `uploads/${testUserId}/Video-Rendering/${crypto.randomUUID()}.mp4`,
+      fileKey: `uploads/${testUserId}/video-encoding/${crypto.randomUUID()}.mp4`,
       claimedSizeBytes: 2_000_000,
       expiresAt: new Date(Date.now() - 60_000),
     });

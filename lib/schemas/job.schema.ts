@@ -1,18 +1,46 @@
 import { z } from "zod";
+import {
+  DEFAULT_MAX_INPUT_MB,
+  JOB_CATALOG,
+  getEnabledJobSpec,
+  getMaxInputBytes,
+  normalizeJobType,
+} from "@/lib/job-catalog";
 
-const maxJobBytes = (Number(process.env.MAX_STORAGE_MB) || 36) * 1024 * 1024;
+export const extensionMap: Record<string, string[]> = Object.fromEntries(
+  Object.values(JOB_CATALOG)
+    .filter((entry) => entry.enabled)
+    .map((entry) => [entry.id, [...entry.allowedExtensions]]),
+);
+
 const maxWorkspaceBytes = 5 * 1024 * 1024;
 
-export const extensionMap: Record<string, string[]> = {
-  "video-rendering": [".mp4", ".avi", ".mov", ".mkv"],
-  "video-upscaling": [".mp4", ".avi", ".mov", ".mkv"],
-  "video-encoding": [".mp4", ".avi", ".mov", ".mkv"],
-  "ai-training": [".csv", ".json", ".txt", ".zip", ".tar.gz", ".py", ".ipynb"],
-  "ai-fine-tuning": [".csv", ".json", ".txt", ".zip", ".tar.gz", ".py", ".ipynb"],
-  "ai-inference": [".csv", ".json", ".txt", ".zip", ".tar.gz", ".py", ".ipynb"],
-  "data-processing": [".csv", ".json", ".txt", ".zip", ".tar.gz", ".py", ".ipynb"],
-  "3d-rendering": [".blend", ".fbx", ".obj"],
-};
+function validateJobTypeAndExtension(
+  jobType: string,
+  fileName: string,
+  ctx: z.RefinementCtx,
+): void {
+  const spec = getEnabledJobSpec(jobType);
+  if (!spec) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: `Unsupported or disabled job type: ${jobType}`,
+      path: ["jobType"],
+    });
+    return;
+  }
+
+  const isValidExt = spec.allowedExtensions.some((ext) =>
+    fileName.toLowerCase().endsWith(ext),
+  );
+  if (!isValidExt) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: `Invalid file extension for ${spec.id}. Expected one of: ${spec.allowedExtensions.join(", ")}`,
+      path: ["fileName"],
+    });
+  }
+}
 
 export const JobPresignRequestSchema = z
   .object({
@@ -22,35 +50,14 @@ export const JobPresignRequestSchema = z
       .int("File size must be an integer")
       .positive("File size must be positive")
       .max(
-        maxJobBytes,
-        `File exceeds ${process.env.MAX_STORAGE_MB ?? 36}MB limit`,
+        getMaxInputBytes(),
+        `File exceeds ${process.env.MAX_STORAGE_MB ?? DEFAULT_MAX_INPUT_MB}MB limit`,
       ),
     jobType: z.string().min(1, "Job type is required"),
     context: z.literal("job").default("job"),
   })
   .superRefine((data, ctx) => {
-    const normalizedType = data.jobType.toLowerCase().replace(/\s+/g, "-");
-    const allowedExts = extensionMap[normalizedType];
-
-    if (!allowedExts) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: `Unsupported job type: ${data.jobType}`,
-        path: ["jobType"],
-      });
-      return;
-    }
-
-    const isValidExt = allowedExts.some((ext) =>
-      data.fileName.toLowerCase().endsWith(ext),
-    );
-    if (!isValidExt) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: `Invalid file extension for ${data.jobType}. Expected one of: ${allowedExts.join(", ")}`,
-        path: ["fileName"],
-      });
-    }
+    validateJobTypeAndExtension(data.jobType, data.fileName, ctx);
   });
 
 export const WorkspacePresignRequestSchema = z.object({
@@ -74,29 +81,29 @@ export const SubmitJobSchema = z
     jobType: z.string().min(1),
     fileKey: z.string().min(1),
     fileName: z.string().min(1),
-    fileSize: z.number().int().positive(),
+    fileSize: z
+      .number()
+      .int()
+      .positive()
+      .max(
+        getMaxInputBytes(),
+        `File exceeds ${process.env.MAX_STORAGE_MB ?? DEFAULT_MAX_INPUT_MB}MB limit`,
+      ),
+    params: z.record(z.string(), z.unknown()).optional(),
   })
   .superRefine((data, ctx) => {
-    const normalizedType = data.jobType.toLowerCase().replace(/\s+/g, "-");
-    const allowedExts = extensionMap[normalizedType];
+    validateJobTypeAndExtension(data.jobType, data.fileName, ctx);
+    const spec = getEnabledJobSpec(data.jobType);
+    if (!spec) return;
 
-    if (!allowedExts) {
+    const parsedParams = spec.paramsSchema.safeParse(data.params ?? {});
+    if (!parsedParams.success) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: `Unsupported job type: ${data.jobType}`,
-        path: ["jobType"],
-      });
-      return;
-    }
-
-    const isValidExt = allowedExts.some((ext) =>
-      data.fileName.toLowerCase().endsWith(ext),
-    );
-    if (!isValidExt) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: `Invalid file extension for ${data.jobType}. Expected one of: ${allowedExts.join(", ")}`,
-        path: ["fileName"],
+        message:
+          parsedParams.error.issues[0]?.message ??
+          `Invalid parameters for ${normalizeJobType(data.jobType)}`,
+        path: ["params"],
       });
     }
   });

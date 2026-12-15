@@ -8,6 +8,7 @@ import {
   integer,
   bigint,
   real,
+  jsonb,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
@@ -99,6 +100,20 @@ export const jobs = pgTable(
     completedAt: timestamp("completed_at", tz),
     downloadedAt: timestamp("downloaded_at", tz),
     inputDeletedAt: timestamp("input_deleted_at", tz),
+    params: jsonb("params"),
+    leaseToken: text("lease_token"),
+    leaseExpiresAt: timestamp("lease_expires_at", tz),
+    lastHeartbeatAt: timestamp("last_heartbeat_at", tz),
+    computeStartedAt: timestamp("compute_started_at", tz),
+    accumulatedComputeSeconds: integer("accumulated_compute_seconds")
+      .default(0)
+      .notNull(),
+    computeMode: text("compute_mode"),
+    effectiveRatePaise: integer("effective_rate_paise"),
+    cancelledAt: timestamp("cancelled_at", tz),
+    outputPresignExpiresAt: timestamp("output_presign_expires_at", tz),
+    outputCleanupAfter: timestamp("output_cleanup_after", tz),
+    resultSize: bigint("result_size", { mode: "number" }),
   },
   (table) => [
     uniqueIndex("unique_active_job_input_url")

@@ -28,6 +28,10 @@ export async function DELETE(
       return NextResponse.json(fail("Invalid job ID", 400), { status: 400 });
     }
 
+    const leaseToken =
+      req.headers.get("x-lease-token") ??
+      new URL(req.url).searchParams.get("leaseToken");
+
     const rows = await db
       .select()
       .from(jobs)
@@ -38,6 +42,12 @@ export async function DELETE(
     }
 
     const job = rows[0];
+    if (job.leaseToken !== null && job.leaseToken !== leaseToken) {
+      return NextResponse.json(
+        fail("Lease expired or reclaimed", 409),
+        { status: 409 },
+      );
+    }
     const outputUrl = job.outputUrl;
 
     if (

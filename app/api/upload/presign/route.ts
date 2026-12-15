@@ -6,11 +6,12 @@ import { storageUsage, uploadGrants } from "@/drizzle/schema";
 import { getUserByEmail } from "@/lib/user";
 import { sql } from "drizzle-orm";
 import { PresignRequestSchema } from "@/lib/schemas/job.schema";
+import { getMaxInputBytes } from "@/lib/job-catalog";
 import { getJobUploadUrl, getWorkspaceUploadUrl } from "@/lib/supabase";
 import { ok, fail } from "@/types/api";
 import { randomUUID } from "crypto";
 
-const MAX_BYTES = (Number(process.env.MAX_STORAGE_MB) || 36) * 1024 * 1024;
+const MAX_BYTES = getMaxInputBytes();
 const MAX_GENERAL_BYTES = 5 * 1024 * 1024;
 const GRANT_TTL_MS = 60 * 60 * 1000;
 

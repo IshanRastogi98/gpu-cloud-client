@@ -5,17 +5,22 @@ import { fail, ok } from "@/types/api";
 import { verifyHostTokenWithNonce } from "@/lib/jwt";
 import { db } from "@/lib/db";
 import { jobs } from "@/drizzle/schema";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { randomUUID } from "crypto";
+import { DEFAULT_MAX_OUTPUT_MB, getMaxOutputBytes } from "@/lib/job-catalog";
 
-const MAX_RESULTS_BYTES =
-  (Number(process.env.MAX_RESULTS_MB) || 50) * 1024 * 1024;
+const MAX_RESULTS_BYTES = getMaxOutputBytes();
+// Supabase createSignedUploadUrl tokens are valid for 2 hours; pad 5m for clock skew (P3V4-2)
+const SUPABASE_UPLOAD_URL_TTL_MS = (120 + 5) * 60 * 1000;
 
-const UploadSchema = z.object({
-  fileName: z.string().min(1),
-  fileSize: z.number().int().positive().max(MAX_RESULTS_BYTES),
-});
+const UploadSchema = z
+  .object({
+    fileName: z.string().min(1),
+    fileSize: z.number().int().positive().max(MAX_RESULTS_BYTES),
+    leaseToken: z.string().min(1).optional(),
+  })
+  .strict();
 
 export async function POST(
   req: Request,
@@ -45,19 +50,7 @@ export async function POST(
       );
     }
 
-    const { fileName, fileSize } = parsed.data;
-
-    const [job] = await db
-      .select({ email: jobs.email, status: jobs.status })
-      .from(jobs)
-      .where(and(eq(jobs.id, jobId), eq(jobs.status, "processing")))
-      .limit(1);
-
-    if (!job) {
-      return NextResponse.json(fail("Job not active for upload", 404), {
-        status: 404,
-      });
-    }
+    const { fileName, fileSize, leaseToken } = parsed.data;
 
     const rawExt =
       fileName
@@ -65,33 +58,133 @@ export async function POST(
         .pop()
         ?.toLowerCase()
         .replace(/[^a-z0-9]/g, "") ?? "";
-    const ext = rawExt.slice(0, 8) || "bin";
-    const key = `results/${job.email}/${jobId}/${randomUUID()}.${ext}`;
-
-    // Single-statement atomic quota reservation compatible with Neon HTTP (F4)
-    const reservation = await db.execute<{ results_used_bytes: number }>(sql`
-      INSERT INTO storage_usage (email, uploads_used_bytes, results_used_bytes, general_used_bytes)
-      VALUES (${job.email}, 0, ${fileSize}, 0)
-      ON CONFLICT (email) DO UPDATE
-        SET results_used_bytes = COALESCE(storage_usage.results_used_bytes, 0) + EXCLUDED.results_used_bytes
-        WHERE COALESCE(storage_usage.results_used_bytes, 0) + EXCLUDED.results_used_bytes <= ${MAX_RESULTS_BYTES}
-      RETURNING results_used_bytes;
-    `);
-
-    if (reservation.rows.length === 0) {
+    const ext = rawExt.slice(0, 8);
+    if (ext !== "mp4" && ext !== "png") {
       return NextResponse.json(
-        fail("Results storage quota exceeded (50MB)", 413),
-        { status: 413 },
+        fail("Unsupported result file extension (expected .mp4 or .png)", 400),
+        { status: 400 },
       );
     }
 
+    // Minimal non-racing preflight (no volatile quota projection — CTE is sole quota authority, P3V9-1)
+    const [preflight] = await db
+      .select({
+        email: jobs.email,
+        status: jobs.status,
+        leaseToken: jobs.leaseToken,
+      })
+      .from(jobs)
+      .where(eq(jobs.id, jobId))
+      .limit(1);
+
+    if (!preflight) {
+      return NextResponse.json(fail("Job not active for upload", 404), {
+        status: 404,
+      });
+    }
+    if (
+      preflight.status !== "processing" ||
+      (preflight.leaseToken !== null && preflight.leaseToken !== leaseToken)
+    ) {
+      return NextResponse.json(
+        fail("Lease expired, reclaimed, or job not processing", 409),
+        { status: 409 },
+      );
+    }
+
+    // Sign before DB commit with unique presignOpId; signing failures leave DB untouched (P3V8-1)
+    const presignOpId = randomUUID();
+    const key = `results/${preflight.email}/${jobId}/${leaseToken ?? "legacy"}-${presignOpId}.${ext}`;
     const signedUrl = await getResultUploadUrl(key);
     const finalUrl = getFinalUrl(key, "results");
+    const expiresAtIso = new Date(
+      Date.now() + SUPABASE_UPLOAD_URL_TTL_MS,
+    ).toISOString();
 
-    await db
-      .update(jobs)
-      .set({ outputUrl: finalUrl, updatedAt: new Date() })
-      .where(eq(jobs.id, jobId));
+    const leaseMatchSql = leaseToken
+      ? sql`(lease_token = ${leaseToken} OR lease_token IS NULL)`
+      : sql`lease_token IS NULL`;
+
+    // Dependency-ordered atomic CTE: pre (FOR UPDATE) -> res (quota) -> upd (jobs) (P3V7-1, P3V8-3, P3V9-2)
+    const cteResult = await db.execute<{
+      job_matched: boolean;
+      quota_ok: boolean;
+      updated: boolean;
+    }>(sql`
+      WITH pre AS (
+        SELECT id, email, result_size
+        FROM jobs
+        WHERE id = ${jobId}
+          AND status = 'processing'
+          AND ${leaseMatchSql}
+        FOR UPDATE
+      ),
+      existing_user_reserved AS (
+        SELECT COALESCE(SUM(GREATEST(0, COALESCE(j.result_size, 0))), 0)::bigint AS total
+        FROM jobs j, pre p
+        WHERE lower(j.email) = lower(p.email)
+          AND j.id <> p.id
+          AND j.result_size IS NOT NULL
+          AND j.result_size > 0
+          AND (
+            j.status IN ('queued', 'starting', 'processing', 'running', 'completed')
+            OR (j.status = 'cancelled' AND j.output_cleanup_after IS NOT NULL)
+          )
+      ),
+      res AS (
+        INSERT INTO storage_usage (email, uploads_used_bytes, results_used_bytes, general_used_bytes)
+        SELECT
+          p.email,
+          0,
+          GREATEST(0, COALESCE(eur.total, 0) + ${fileSize}),
+          0
+        FROM pre p
+        LEFT JOIN existing_user_reserved eur ON true
+        LEFT JOIN storage_usage cur ON cur.email = p.email
+        WHERE cur.email IS NOT NULL
+          OR GREATEST(0, COALESCE(eur.total, 0) + ${fileSize}) <= ${MAX_RESULTS_BYTES}
+        ON CONFLICT (email) DO UPDATE
+          SET results_used_bytes = GREATEST(
+            0,
+            COALESCE(storage_usage.results_used_bytes, 0) + (${fileSize} - COALESCE((SELECT result_size FROM pre), 0))
+          )
+          WHERE COALESCE(storage_usage.results_used_bytes, 0) + (${fileSize} - COALESCE((SELECT result_size FROM pre), 0)) <= ${MAX_RESULTS_BYTES}
+        RETURNING storage_usage.email
+      ),
+      upd AS (
+        UPDATE jobs j
+        SET
+          output_url = ${finalUrl},
+          result_size = ${fileSize},
+          output_presign_expires_at = ${expiresAtIso}::timestamptz,
+          updated_at = NOW()
+        FROM res r, pre p
+        WHERE j.id = p.id
+        RETURNING j.id
+      )
+      SELECT
+        EXISTS(SELECT 1 FROM pre) AS job_matched,
+        EXISTS(SELECT 1 FROM res) AS quota_ok,
+        EXISTS(SELECT 1 FROM upd) AS updated;
+    `);
+
+    const outcome = cteResult.rows[0];
+    if (!outcome?.job_matched) {
+      return NextResponse.json(
+        fail("Lease expired, reclaimed, or job no longer processing", 409),
+        { status: 409 },
+      );
+    }
+
+    if (!outcome.quota_ok || !outcome.updated) {
+      return NextResponse.json(
+        fail(
+          `Results storage quota exceeded (${process.env.MAX_RESULTS_MB ?? DEFAULT_MAX_OUTPUT_MB}MB)`,
+          413,
+        ),
+        { status: 413 },
+      );
+    }
 
     return NextResponse.json(
       ok({ signedUrl, outputUrl: finalUrl, key }, "Upload URL ready", 200),
@@ -104,4 +197,3 @@ export async function POST(
     });
   }
 }
-

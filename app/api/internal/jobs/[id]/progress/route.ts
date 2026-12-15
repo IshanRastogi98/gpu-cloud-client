@@ -2,13 +2,14 @@ import { NextResponse } from "next/server";
 import { logger, formatApiError } from "@/lib/logger";
 import { db } from "@/lib/db";
 import { jobs } from "@/drizzle/schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { ok, fail } from "@/types/api";
 import { verifyHostToken, verifyHostTokenWithNonce } from "@/lib/jwt";
 import { z } from "zod";
 
 const ProgressSchema = z
   .object({
+    leaseToken: z.string().min(1).optional(),
     status: z.enum(["starting", "processing"]).optional(),
     queue_progress: z.number().int().min(0).max(100).optional(),
     validation_progress: z.number().int().min(0).max(100).optional(),
@@ -93,8 +94,11 @@ export async function POST(
     }
 
     const data = parsed.data;
+    const now = new Date();
     const updatePayload: Partial<typeof jobs.$inferInsert> = {
-      updatedAt: new Date(),
+      updatedAt: now,
+      lastHeartbeatAt: now,
+      leaseExpiresAt: new Date(now.getTime() + 5 * 60 * 1000),
     };
     if (data.status !== undefined) updatePayload.status = data.status;
     if (data.queue_progress !== undefined) {
@@ -120,11 +124,19 @@ export async function POST(
         ? ["queued", "starting"]
         : ["starting", "processing"];
 
+    const leaseCondition = data.leaseToken
+      ? eq(jobs.leaseToken, data.leaseToken)
+      : isNull(jobs.leaseToken);
+
     const updated = await db
       .update(jobs)
       .set(updatePayload)
       .where(
-        and(eq(jobs.id, jobId), inArray(jobs.status, allowedFromStatuses)),
+        and(
+          eq(jobs.id, jobId),
+          inArray(jobs.status, allowedFromStatuses),
+          or(leaseCondition, isNull(jobs.leaseToken)),
+        ),
       )
       .returning({ id: jobs.id, status: jobs.status });
 
@@ -139,7 +151,10 @@ export async function POST(
         return NextResponse.json(fail("Job not found", 404), { status: 404 });
       }
       return NextResponse.json(
-        fail(`Invalid state transition from '${existing.status}'`, 409),
+        {
+          ...fail(`Invalid state transition or lease mismatch from '${existing.status}'`, 409),
+          data: { cancelled: existing.status === "cancelled" },
+        },
         { status: 409 },
       );
     }
