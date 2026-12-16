@@ -15,7 +15,7 @@ export async function GET(req: Request) {
   }
 
   const email = normalizeEmail(session.user.email);
-
+  logger.info({ email }, " email test ");
   try {
     const rows = await db
       .select()
