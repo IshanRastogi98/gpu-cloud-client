@@ -9,6 +9,7 @@ import axios from "axios";
 import { getOnlineHostUrl } from "@/lib/host-proxy";
 import { mintScopedToken } from "@/lib/jwt";
 import { closeOutContainerInDb } from "@/lib/container-lifecycle";
+import { normalizeEmail } from "@/lib/user";
 
 export async function POST(
   req: Request,
@@ -21,6 +22,7 @@ export async function POST(
 
   try {
     const { id: containerId } = await params;
+    const email = normalizeEmail(session.user.email);
 
     const [container] = await db
       .select()
@@ -28,7 +30,7 @@ export async function POST(
       .where(
         and(
           eq(containers.containerId, containerId),
-          eq(containers.email, session.user.email),
+          eq(containers.email, email),
         ),
       )
       .limit(1);

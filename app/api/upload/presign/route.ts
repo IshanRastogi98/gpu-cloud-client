@@ -91,7 +91,7 @@ export async function POST(req: Request) {
     if (fileSize > MAX_BYTES) {
       return NextResponse.json(
         fail(
-          `Storage limit reached (${process.env.MAX_STORAGE_MB ?? 36}MB)`,
+          `Storage limit reached (${process.env.MAX_STORAGE_MB ?? 64}MB)`,
           413,
         ),
         { status: 413 },
@@ -110,7 +110,7 @@ export async function POST(req: Request) {
     if (reserved.rows.length === 0) {
       return NextResponse.json(
         fail(
-          `Storage limit reached (${process.env.MAX_STORAGE_MB ?? 36}MB)`,
+          `Storage limit reached (${process.env.MAX_STORAGE_MB ?? 64}MB)`,
           413,
         ),
         { status: 413 },

@@ -64,7 +64,14 @@ export async function POST(req: Request) {
       verifyCodeExpiry,
     });
 
-    await sendVerificationEmail(email, name, verifyCode);
+    try {
+      await sendVerificationEmail(email, name, verifyCode);
+    } catch (mailErr) {
+      logger.error(
+        formatApiError(req, mailErr),
+        "[signup] Verification email delivery failed after user creation",
+      );
+    }
 
     return NextResponse.json(
       ok(

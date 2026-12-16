@@ -1,11 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  allowedDevOrigins: [
-    "obdulia-metathetical-involuntarily.ngrok-free.dev",
-    "192.168.56.1",
-  ],
+  poweredByHeader: false,
+  ...(process.env.NODE_ENV === "development"
+    ? {
+        allowedDevOrigins: ["192.168.56.1", "127.0.0.1", "localhost"],
+      }
+    : {}),
 };
 
 export default nextConfig;

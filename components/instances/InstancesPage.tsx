@@ -47,11 +47,16 @@ export function InstancesPage() {
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : "Failed to fetch instances";
-      logger.error(
-        { message },
-        "[InstancesPage] Critical failure in data initialization",
-      );
-      toast.error(message);
+      const isHostOffline = message.toLowerCase().includes("no gpu host online");
+      if (isHostOffline) {
+        logger.warn({ msg: message }, "[InstancesPage] Host currently offline");
+      } else {
+        logger.error(
+          { msg: message },
+          "[InstancesPage] Critical failure in data initialization",
+        );
+        toast.error(message);
+      }
     } finally {
       setLoading(false);
     }

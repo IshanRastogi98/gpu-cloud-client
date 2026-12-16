@@ -4,7 +4,7 @@ import { logger } from "@/lib/logger";
 import { useState } from 'react'
 import { Button }   from '@/components/ui/button'
 import { toast }    from 'sonner'
-import axios, { AxiosError } from 'axios'
+import axios from 'axios'
 import type { ApiResponse } from '@/types/api'
 
 export function PayButton({
@@ -50,7 +50,7 @@ export function PayButton({
       size="sm" 
       onClick={handlePay} 
       disabled={loading}
-      className="bg-violet-600 hover:bg-violet-500 text-white h-7 px-3 text-xs"
+      className="bg-zinc-100 hover:bg-zinc-200 text-zinc-950 h-7 px-3 text-xs font-semibold"
     >
       {loading ? 'Processing...' : 'Pay Now'}
     </Button>

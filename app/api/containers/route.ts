@@ -5,6 +5,7 @@ import { containers } from "@/drizzle/schema";
 import { ok, fail } from "@/types/api";
 import { eq, desc } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { normalizeEmail } from "@/lib/user";
 
 const HOURLY_RATE_PAISE = 2500;
 
@@ -14,10 +15,11 @@ export async function GET(req: Request) {
     return NextResponse.json(fail("Unauthorized", 401), { status: 401 });
 
   try {
+    const email = normalizeEmail(session.user.email);
     const list = await db
       .select()
       .from(containers)
-      .where(eq(containers.email, session.user.email))
+      .where(eq(containers.email, email))
       .orderBy(desc(containers.startedAt));
 
     const mapped = list.map((c) => {

@@ -4,9 +4,10 @@ import { ok, fail } from "@/types/api";
 import { logger, formatApiError } from "@/lib/logger";
 import { auth } from "@/app/api/auth/[...nextauth]/route";
 import { db } from "@/lib/db";
-import { users, walletTransactions } from "@/drizzle/schema";
+import { walletTransactions } from "@/drizzle/schema";
 import { eq, and, gt } from "drizzle-orm";
 import { razorpay } from "@/lib/razorpay";
+import { normalizeEmail } from "@/lib/user";
 
 const OrderSchema = z.object({
   amountPaise: z
@@ -22,7 +23,14 @@ export async function POST(req: Request) {
     return NextResponse.json(fail("Unauthorized", 401), { status: 401 });
 
   try {
-    const body = await req.json();
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json(fail("Invalid JSON body", 400), {
+        status: 400,
+      });
+    }
     const parsed = OrderSchema.safeParse(body);
 
     if (!parsed.success) {
@@ -33,7 +41,7 @@ export async function POST(req: Request) {
     }
 
     const { amountPaise } = parsed.data;
-    const email = session.user.email;
+    const email = normalizeEmail(session.user.email);
 
     // Per-user cooldown: block if there's already a pending txn created in the last 60s.
     // Prevents button-mashing from flooding Razorpay with open orders.

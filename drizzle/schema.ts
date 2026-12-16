@@ -10,6 +10,7 @@ import {
   real,
   jsonb,
   uniqueIndex,
+  index,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -71,6 +72,7 @@ export const containers = pgTable(
     uniqueIndex("one_active_container_per_user")
       .on(table.email)
       .where(sql`${table.status} IN ('booting', 'running', 'stopping')`),
+    index("containers_email_started_idx").on(table.email, table.startedAt),
   ],
 );
 
@@ -122,6 +124,11 @@ export const jobs = pgTable(
       .where(
         sql`${table.inputUrl} IS NOT NULL AND ${table.status} NOT IN ('cancelled', 'failed')`,
       ),
+    index("jobs_email_created_idx").on(table.email, table.createdAt),
+    index("jobs_status_created_idx").on(table.status, table.createdAt),
+    index("jobs_output_cleanup_idx")
+      .on(table.outputCleanupAfter)
+      .where(sql`${table.outputCleanupAfter} IS NOT NULL`),
   ],
 );
 
@@ -148,10 +155,14 @@ export const uploadGrants = pgTable("upload_grants", {
   createdAt: timestamp("created_at", tz).defaultNow().notNull(),
 });
 
-export const usedJtis = pgTable("used_jtis", {
-  jti: text("jti").primaryKey(),
-  expiresAt: timestamp("expires_at", tz).notNull(),
-});
+export const usedJtis = pgTable(
+  "used_jtis",
+  {
+    jti: text("jti").primaryKey(),
+    expiresAt: timestamp("expires_at", tz).notNull(),
+  },
+  (table) => [index("used_jtis_expires_idx").on(table.expiresAt)],
+);
 
 export const invoices = pgTable("invoices", {
   id: serial("id").primaryKey(),
@@ -201,5 +212,9 @@ export const walletTransactions = pgTable(
     uniqueIndex("unique_razorpay_payment_id")
       .on(table.razorpayPaymentId)
       .where(sql`${table.razorpayPaymentId} IS NOT NULL`),
+    index("wallet_tx_email_created_idx").on(table.email, table.createdAt),
+    index("wallet_tx_order_id_idx")
+      .on(table.razorpayOrderId)
+      .where(sql`${table.razorpayOrderId} IS NOT NULL`),
   ],
 );

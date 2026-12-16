@@ -131,10 +131,11 @@ export async function safeRateLimit(
     tx.incr(key);
     tx.expire(key, windowSeconds, "NX");
 
+    const timeoutMs = Number(process.env.REDIS_TIMEOUT_MS) || 1500;
     const results = await Promise.race([
       tx.exec(),
       new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("Redis timeout")), 200),
+        setTimeout(() => reject(new Error("Redis timeout")), timeoutMs),
       ),
     ]);
 

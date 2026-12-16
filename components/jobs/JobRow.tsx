@@ -121,7 +121,7 @@ export function JobRow({
       case "cancelled":
         return "border-amber-500/30 bg-amber-500/10 text-amber-300";
       case "processing":
-        return "border-indigo-400/30 bg-indigo-500/10 text-indigo-300";
+        return "border-zinc-500/40 bg-zinc-200/10 text-zinc-100";
       default:
         return "border-zinc-700 bg-zinc-900 text-zinc-300";
     }
@@ -142,7 +142,7 @@ export function JobRow({
             : "cursor-pointer border-zinc-800 hover:border-zinc-700"
         }`}
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+        <div className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <div className="hidden rounded-lg border border-zinc-800 bg-zinc-900 p-2 text-zinc-300 sm:block">
               <FileCode className="h-4 w-4" />
@@ -176,7 +176,7 @@ export function JobRow({
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/70 pt-2.5 sm:shrink-0 sm:justify-end sm:border-t-0 sm:pt-0">
             <Badge variant="outline" className={statusBadgeClass}>
               {job.status === "processing" ? `${job.progress}%` : job.status}
             </Badge>

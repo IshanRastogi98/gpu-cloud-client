@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { Loader2 } from "lucide-react";
 import axios from "axios";
 import type { ApiResponse } from "@/types/api";
 import { toast } from "sonner";
@@ -95,6 +96,7 @@ export default function RegisterPage() {
                     : "text"
               }
               required
+              disabled={loading}
               value={form[field]}
               onChange={update(field)}
               placeholder={
@@ -104,7 +106,7 @@ export default function RegisterPage() {
                     ? "At least 8 characters"
                     : "Your name"
               }
-              className="w-full rounded-[10px] border border-zinc-800 bg-[#0c0c0e] px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-500 focus:outline-none"
+              className="w-full rounded-[10px] border border-zinc-800 bg-[#0c0c0e] px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
             />
           </div>
         ))}
@@ -112,8 +114,9 @@ export default function RegisterPage() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full rounded-[10px] bg-zinc-100 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex w-full items-center justify-center gap-2 rounded-[10px] bg-zinc-100 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-50"
         >
+          {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
           {loading ? "Creating account…" : "Create account"}
         </button>
       </form>

@@ -89,7 +89,7 @@ export default function TestTopUpPage() {
     <div className="container max-w-4xl py-12">
       <div className="mb-8">
         <h1 className="text-3xl font-bold flex items-center gap-3">
-          <Wallet className="w-8 h-8 text-violet-400" />
+          <Wallet className="w-8 h-8 text-zinc-100" />
           Test Top-Up & Consumption
         </h1>
         <p className="text-white/50 mt-2">
@@ -186,7 +186,7 @@ export default function TestTopUpPage() {
         <TabsList className="grid w-full md:w-[400px] grid-cols-2 bg-white/5 border border-white/10 p-1 rounded-xl">
           <TabsTrigger
             value="transactions"
-            className="rounded-lg data-[state=active]:bg-violet-600 data-[state=active]:text-white"
+            className="rounded-lg data-[state=active]:bg-zinc-100 data-[state=active]:text-zinc-950"
           >
             Transactions
           </TabsTrigger>

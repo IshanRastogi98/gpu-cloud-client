@@ -3,14 +3,27 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { Server, ListChecks, Activity, HardDrive, CreditCard } from "lucide-react";
+import {
+  Server,
+  ListChecks,
+  Activity,
+  HardDrive,
+  CreditCard,
+} from "lucide-react";
 
-export const WORKSPACE_NAV = [
-  { name: "Instances", href: "/instances", icon: Server },
-  { name: "Jobs", href: "/jobs", icon: ListChecks },
-  { name: "Monitor", href: "/monitor", icon: Activity },
-  { name: "Storage", href: "/storage", icon: HardDrive },
-] as const;
+export const WORKSPACE_NAV =
+  process.env.NODE_ENV !== "development"
+    ? ([
+        { name: "Instances", href: "/instances", icon: Server },
+        { name: "Jobs", href: "/jobs", icon: ListChecks },
+        { name: "Storage", href: "/storage", icon: HardDrive },
+      ] as const)
+    : ([
+        { name: "Instances", href: "/instances", icon: Server },
+        { name: "Jobs", href: "/jobs", icon: ListChecks },
+        { name: "Monitor", href: "/monitor", icon: Activity },
+        { name: "Storage", href: "/storage", icon: HardDrive },
+      ] as const);
 
 export const ACCOUNT_NAV = [
   { name: "Billing", href: "/billing", icon: CreditCard },

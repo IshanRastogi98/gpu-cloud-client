@@ -53,13 +53,13 @@ export function JobLifecycleRail() {
       className="relative grid grid-cols-1 gap-4.5 py-2 pl-6.5 md:grid-cols-4 md:gap-4.5 md:pl-0 md:pt-7.5"
     >
       {/* Horizontal desktop track / vertical mobile track */}
-      <div className="pointer-events-none absolute left-2 top-2.5 bottom-2.5 w-0.5 overflow-hidden bg-white/15 md:left-2.5 md:right-[24%] md:top-[11px] md:bottom-auto md:h-0.5 md:w-auto">
+      <div className="pointer-events-none absolute left-2 top-2.5 bottom-2.5 w-0.5 overflow-hidden bg-white/15 md:left-2.5 md:right-[24%] md:top-2.75 md:bottom-auto md:h-0.5 md:w-auto">
         <span
-          className="hidden h-full w-full origin-left bg-gradient-to-r from-[#65e6a4] to-[#9b94ff] transition-transform duration-75 ease-linear md:block"
+          className="hidden h-full w-full origin-left bg-linear-to-r from-[#65e6a4] to-white transition-transform duration-75 ease-linear md:block"
           style={{ transform: `scaleX(${progress.toFixed(3)})` }}
         />
         <span
-          className="block h-full w-full origin-top bg-gradient-to-b from-[#65e6a4] to-[#9b94ff] transition-transform duration-75 ease-linear md:hidden"
+          className="block h-full w-full origin-top bg-linear-to-b from-[#65e6a4] to-white transition-transform duration-75 ease-linear md:hidden"
           style={{ transform: `scaleY(${progress.toFixed(3)})` }}
         />
       </div>
@@ -76,11 +76,11 @@ export function JobLifecycleRail() {
           >
             <span
               aria-hidden="true"
-              className={`absolute -left-[22px] top-[3px] h-[11px] w-[11px] rounded-full border-2 shadow-[0_0_0_5px_#17171b] md:-top-6 md:left-1 ${
+              className={`absolute -left-5.5 top-0.75 h-2.75 w-2.75 rounded-full border-2 shadow-[0_0_0_5px_#17171b] md:-top-6 md:left-1 ${
                 isDone
                   ? "border-[#65e6a4] bg-[#65e6a4]"
                   : isActive
-                    ? "animate-gpu-rail-pulse border-[#c0b9ff] bg-[#a99fff]"
+                    ? "animate-gpu-rail-pulse border-white bg-white"
                     : "border-[#666670] bg-[#29292f]"
               }`}
             />

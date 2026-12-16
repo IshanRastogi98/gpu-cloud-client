@@ -16,7 +16,7 @@ export default function renderTypeBadge(type: string) {
       );
     case "refund":
       return (
-        <Badge className="border-indigo-400/30 bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/10">
+        <Badge className="border-zinc-700 bg-zinc-800/80 text-zinc-200 hover:bg-zinc-800/80">
           Refund
         </Badge>
       );

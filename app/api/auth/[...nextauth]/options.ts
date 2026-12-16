@@ -32,6 +32,7 @@ async function isOAuthEmailVerified(
           Authorization: `Bearer ${accessToken}`,
           Accept: "application/vnd.github+json",
         },
+        signal: AbortSignal.timeout(5000),
       });
       if (!res.ok) return false;
       const emails = (await res.json()) as Array<{

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { ok, fail } from "@/types";
+import { ok, fail } from "@/types/api";
 import { logger, formatApiError } from "@/lib/logger";
 import { db } from "@/lib/db";
 import { containers, users } from "@/drizzle/schema";

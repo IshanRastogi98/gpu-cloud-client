@@ -22,8 +22,6 @@ export async function GET(req: Request) {
       .where(eq(jobs.email, email))
       .orderBy(desc(jobs.createdAt));
 
-    logger.info({ email }, " email test 2 ");
-
     const data: Job[] = rows.map((r) => ({
       id: r.id,
       email: r.email,

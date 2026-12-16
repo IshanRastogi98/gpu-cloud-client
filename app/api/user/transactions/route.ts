@@ -3,7 +3,8 @@ import { db } from "@/lib/db";
 import { walletTransactions } from "@/drizzle/schema";
 import { eq, desc, sql } from "drizzle-orm";
 import { logger, formatApiError } from "@/lib/logger";
-import { ok, fail } from "@/types";
+import { ok, fail } from "@/types/api";
+import { normalizeEmail } from "@/lib/user";
 import { auth } from "../../auth/[...nextauth]/route";
 
 export async function GET(req: Request) {
@@ -19,7 +20,7 @@ export async function GET(req: Request) {
     const limit = 10;
     const offset = (page - 1) * limit;
 
-    const email = session.user.email;
+    const email = normalizeEmail(session.user.email);
 
     // Run count and data fetch in parallel
     const [countResult, transactions] = await Promise.all([

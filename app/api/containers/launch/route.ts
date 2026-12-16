@@ -8,6 +8,7 @@ import { eq } from "drizzle-orm";
 import axios from "axios";
 import { getOnlineHostDetails, isValidTunnelUrl } from "@/lib/host-proxy";
 import { mintScopedToken } from "@/lib/jwt";
+import { normalizeEmail } from "@/lib/user";
 import { z } from "zod";
 
 const MINIMUM_BALANCE_PAISE = 2500; // 1-hour minimum balance (₹25)
@@ -26,7 +27,14 @@ export async function POST(req: Request) {
   }
 
   try {
-    const body = await req.json();
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json(fail("Invalid JSON body", 400), {
+        status: 400,
+      });
+    }
     const parsed = RequestBody.safeParse(body);
 
     if (!parsed.success) {
@@ -40,6 +48,7 @@ export async function POST(req: Request) {
       );
     }
 
+    const email = normalizeEmail(session.user.email);
     const userResult = await db
       .select({
         email: users.email,
@@ -47,7 +56,7 @@ export async function POST(req: Request) {
         debtPaise: users.debtPaise,
       })
       .from(users)
-      .where(eq(users.email, session.user.email))
+      .where(eq(users.email, email))
       .limit(1);
 
     if (!userResult.length) {
@@ -80,7 +89,7 @@ export async function POST(req: Request) {
       const inserted = await db
         .insert(containers)
         .values({
-          email: session.user.email,
+          email,
           hostId,
           status: "booting",
         })

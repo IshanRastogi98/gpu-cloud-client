@@ -5,11 +5,17 @@ import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { mintScopedToken } from "@/lib/jwt";
 import { isValidTunnelUrl } from "@/lib/host-proxy";
+import { auth } from "@/app/api/auth/[...nextauth]/route";
 import { ApiResponse, fail, ok } from "@/types";
 import { HostNode } from "@/types/host_nodes";
 import { desc } from "drizzle-orm";
 
 export async function getHostsList(): Promise<ApiResponse<HostNode[]>> {
+  const session = await auth();
+  if (!session?.user?.email) {
+    return fail("Unauthorized", 401);
+  }
+
   try {
     const hostRows = await db
       .select()
@@ -32,6 +38,11 @@ export async function getHostsList(): Promise<ApiResponse<HostNode[]>> {
 export async function refreshHostStatus(
   tunnelUrl: string,
 ): Promise<ApiResponse<Record<string, unknown>>> {
+  const session = await auth();
+  if (!session?.user?.email) {
+    return fail("Unauthorized", 401);
+  }
+
   try {
     if (!isValidTunnelUrl(tunnelUrl)) {
       return fail("Invalid host tunnel URL", 400);

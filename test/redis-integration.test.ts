@@ -80,13 +80,13 @@ describe("CH_004 Phase 2 — Redis Hardening, Billing Guard & Route Isolation", 
     ).rejects.toThrow(/Rate limiter backend unavailable|Redis rate-limit check failed/);
   });
 
-  it("2. enforces failClosed vs failOpen on 200ms timeout and Redis error (P2-1)", async () => {
+  it("2. enforces failClosed vs failOpen on 1500ms timeout and Redis error (P2-1)", async () => {
     const { safeRateLimit, RedisUnavailableError, clearMemoryRateLimits } =
       await import("@/lib/redis");
     clearMemoryRateLimits();
 
     mockExec.mockImplementationOnce(
-      () => new Promise((resolve) => setTimeout(() => resolve([1, 1]), 350)),
+      () => new Promise((resolve) => setTimeout(() => resolve([1, 1]), 1700)),
     );
     await expect(
       safeRateLimit("rate:timeout-closed", 5, 60, { failClosed: true }),
