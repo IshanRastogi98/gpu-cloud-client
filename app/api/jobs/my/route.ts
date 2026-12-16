@@ -15,13 +15,14 @@ export async function GET(req: Request) {
   }
 
   const email = normalizeEmail(session.user.email);
-  logger.info({ email }, " email test ");
   try {
     const rows = await db
       .select()
       .from(jobs)
       .where(eq(jobs.email, email))
       .orderBy(desc(jobs.createdAt));
+
+    logger.info({ email }, " email test 2 ");
 
     const data: Job[] = rows.map((r) => ({
       id: r.id,
