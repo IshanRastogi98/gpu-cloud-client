@@ -1,15 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <rect width="64" height="64" rx="16" fill="#fafafa" />
-  <text
-    x="50%"
-    y="53%"
-    dominant-baseline="middle"
-    text-anchor="middle"
-    fill="#09090b"
-    font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif"
-    font-size="36"
-    font-weight="900"
-  >
-    G
-  </text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <defs>
+    
+    <clipPath id="icon-clip">
+      <rect x="495" y="75" width="930" height="930" rx="235" ry="235"/>
+    </clipPath>
+  </defs>
+
+  
+  
+
+  
+  <rect x="495" y="75" width="930" height="930" rx="235" ry="235" fill="#F7F7F7"/>
+
+  
+  <g clip-path="url(#icon-clip)" fill="#4A4D50">
+    <circle cx="622" cy="208" r="2.2"/>
+    <circle cx="1188" cy="192" r="2.0"/>
+    <circle cx="628" cy="596" r="2.2"/>
+    <circle cx="1338" cy="536" r="2.1"/>
+    <circle cx="718" cy="792" r="2.3"/>
+    <circle cx="595" cy="935" r="2.1"/>
+    <circle cx="806" cy="872" r="2.1"/>
+    <circle cx="1024" cy="895" r="2.2"/>
+    <circle cx="1316" cy="912" r="2.1"/>
+  </g>
+
+  
+  <path fill="#0A0A0A" d="     M 1126.5 504.5     L 958.5 504.5     L 958.5 588.5     L 1030.5 588.5     L 1030.5 642.0     C 1012.0 649.5 991.5 653.5 969.0 653.5     C 902.5 653.5 858.5 606.5 858.5 540.0     C 858.5 473.5 902.5 426.5 969.0 426.5     C 1015.5 426.5 1057.5 441.5 1094.0 462.5     L 1094.0 364.5     C 1055.0 350.0 1011.5 342.0 965.0 342.0     C 844.5 342.0 756.5 425.0 756.5 540.0     C 756.5 655.0 844.5 738.0 965.0 738.0     C 1025.0 738.0 1081.0 723.5 1126.5 701.5     Z   "/>
 </svg>

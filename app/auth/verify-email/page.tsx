@@ -7,7 +7,14 @@ import axios from "axios";
 import type { ApiResponse } from "@/types/api";
 import { toast } from "sonner";
 import { useCountdown } from "usehooks-ts";
+import { REGEXP_ONLY_DIGITS } from "input-otp";
 import { AuthShell } from "@/components/auth/AuthShell";
+import {
+  InputOTP,
+  InputOTPGroup,
+  InputOTPSeparator,
+  InputOTPSlot,
+} from "@/components/ui/input-otp";
 
 function VerifyContent() {
   const router = useRouter();
@@ -115,18 +122,10 @@ function VerifyContent() {
         <div className="rounded-[12px] border border-[#65e6a4]/30 bg-[#65e6a4]/10 p-5 text-center">
           <div className="text-2xl font-bold text-[#65e6a4]">✓</div>
           <p className="mt-2 font-medium text-zinc-100">Email verified!</p>
-          <p className="mt-1 text-xs text-zinc-400">
-            Redirecting to sign in…
-          </p>
+          <p className="mt-1 text-xs text-zinc-400">Redirecting to sign in…</p>
         </div>
       ) : (
         <>
-          {!process.env.NEXT_PUBLIC_PROD && (
-            <div className="mb-4 rounded-[10px] border border-zinc-800 bg-zinc-900/70 px-3.5 py-2.5 text-xs text-zinc-300">
-              Dev environment: check server console for the verification code.
-            </div>
-          )}
-
           {error && (
             <div className="mb-4 rounded-[10px] border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-[13px] text-red-300">
               {error}
@@ -134,19 +133,26 @@ function VerifyContent() {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            <input
-              type="text"
-              inputMode="numeric"
-              required
+            <InputOTP
               maxLength={6}
+              pattern={REGEXP_ONLY_DIGITS}
               value={code}
-              onChange={(e) =>
-                setCode(e.target.value.replace(/\D/g, "").slice(0, 6))
-              }
-              placeholder="000000"
+              onChange={setCode}
+              disabled={loading}
               aria-label="6-digit verification code"
-              className="w-full rounded-[10px] border border-zinc-800 bg-[#0c0c0e] px-4 py-3.5 text-center font-mono text-2xl tracking-[0.45em] text-zinc-100 placeholder:text-zinc-700 focus:border-zinc-500 focus:outline-none"
-            />
+            >
+              <InputOTPGroup>
+                <InputOTPSlot index={0} aria-invalid={Boolean(error)} />
+                <InputOTPSlot index={1} aria-invalid={Boolean(error)} />
+                <InputOTPSlot index={2} aria-invalid={Boolean(error)} />
+              </InputOTPGroup>
+              <InputOTPSeparator />
+              <InputOTPGroup>
+                <InputOTPSlot index={3} aria-invalid={Boolean(error)} />
+                <InputOTPSlot index={4} aria-invalid={Boolean(error)} />
+                <InputOTPSlot index={5} aria-invalid={Boolean(error)} />
+              </InputOTPGroup>
+            </InputOTP>
 
             <button
               type="submit"

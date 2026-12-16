@@ -45,6 +45,13 @@ export default auth((req: NextAuthMiddlewareReq) => {
 
   if (
     process.env.NODE_ENV === "production" &&
+    (pathname === "/monitor" || pathname.startsWith("/monitor/"))
+  ) {
+    return applySecurityHeaders(new NextResponse("Not Found", { status: 404 }));
+  }
+
+  if (
+    process.env.NODE_ENV === "production" &&
     pathname.startsWith("/test-top-up")
   ) {
     return applySecurityHeaders(

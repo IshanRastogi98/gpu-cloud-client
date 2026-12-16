@@ -544,12 +544,6 @@ export default async function HomePage() {
               >
                 3D Rendering
               </Link>
-              <Link
-                href="/monitor"
-                className="my-2 block text-[13px] text-[#6d727a] transition-colors hover:text-[#111318]"
-              >
-                Live telemetry
-              </Link>
             </div>
 
             <div>
@@ -578,20 +572,20 @@ export default async function HomePage() {
 
             <div>
               <h3 className="mb-3.5 font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-[#5a6069]">
-                Status
+                Policies
               </h3>
               <Link
-                href="/monitor"
+                href="/privacy"
                 className="my-2 block text-[13px] text-[#6d727a] transition-colors hover:text-[#111318]"
               >
-                Host fleet
+                Privacy Policy
               </Link>
-              <a
-                href="#top"
+              <Link
+                href="/terms"
                 className="my-2 block text-[13px] text-[#6d727a] transition-colors hover:text-[#111318]"
               >
-                Back to top
-              </a>
+                Terms of Service
+              </Link>
             </div>
           </div>
 
