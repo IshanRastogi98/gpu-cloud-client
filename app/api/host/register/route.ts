@@ -31,12 +31,14 @@ export async function POST(req: Request) {
 
     const { tunnelUrl, gpuName, vramMb } = parsed.data;
 
+    const resolvedGpuName = gpuName?.trim() || "Unknown Compute Node";
+
     await db
       .insert(hostNodes)
       .values({
         id: 1,
         tunnelUrl,
-        gpuName: gpuName || "NVIDIA RTX 4090",
+        gpuName: resolvedGpuName,
         vramMb: vramMb ?? 0,
         status: "online",
         lastSeen: new Date(),
@@ -45,7 +47,7 @@ export async function POST(req: Request) {
         target: hostNodes.id,
         set: {
           tunnelUrl,
-          gpuName: gpuName || "NVIDIA RTX 4090",
+          gpuName: resolvedGpuName,
           vramMb: vramMb ?? 0,
           status: "online",
           lastSeen: new Date(),

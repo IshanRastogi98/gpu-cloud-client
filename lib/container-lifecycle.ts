@@ -72,20 +72,26 @@ export async function closeOutContainerInDb(
         RETURNING id, email, container_id, running_at, stop_requested_at
       ),
       host_health AS (
-        SELECT COALESCE(
-          (
-            SELECT last_seen >= (${nowIso}::timestamptz - INTERVAL '90 seconds')
-            FROM host_nodes
-            WHERE id = ${expectedHostId}
-          ),
-          false
-        ) AS is_healthy
+        SELECT
+          COALESCE(
+            (
+              SELECT last_seen >= (${nowIso}::timestamptz - INTERVAL '90 seconds')
+              FROM host_nodes
+              WHERE id = ${expectedHostId}
+            ),
+            false
+          ) AS is_healthy,
+          COALESCE(
+            NULLIF(TRIM((SELECT gpu_name FROM host_nodes WHERE id = ${expectedHostId})), ''),
+            'Unknown Compute Node'
+          ) AS gpu_name
       ),
       billing_calc AS (
         SELECT
           g.id AS container_id,
           g.email,
           g.container_id AS docker_id,
+          hh.gpu_name,
           g.running_at,
           CASE
             WHEN g.running_at IS NULL THEN 0
@@ -157,7 +163,7 @@ export async function closeOutContainerInDb(
           bc.email,
           bc.container_id,
           COALESCE(bc.docker_id, 'db-' || bc.container_id::text),
-          'NVIDIA RTX 4090',
+          bc.gpu_name,
           ROUND((bc.elapsed_minutes::numeric / 60), 2),
           (${HOURLY_RATE_PAISE}::numeric / 100),
           ROUND((bc.bill_amount_paise::numeric / 100), 2),
@@ -184,7 +190,7 @@ export async function closeOutContainerInDb(
           bc.email,
           bc.container_id,
           COALESCE(bc.docker_id, 'db-' || bc.container_id::text),
-          'NVIDIA RTX 4090',
+          bc.gpu_name,
           bc.elapsed_minutes,
           bc.bill_amount_paise,
           ROUND((bc.elapsed_minutes::numeric / 60), 2),

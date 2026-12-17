@@ -1,7 +1,7 @@
 import { logger, formatApiError } from "@/lib/logger";
 import { auth } from "@/app/api/auth/[...nextauth]/route";
 import { db } from "@/lib/db";
-import { containers } from "@/drizzle/schema";
+import { containers, hostNodes } from "@/drizzle/schema";
 import { ok, fail } from "@/types/api";
 import { eq, desc } from "drizzle-orm";
 import { NextResponse } from "next/server";
@@ -17,12 +17,16 @@ export async function GET(req: Request) {
   try {
     const email = normalizeEmail(session.user.email);
     const list = await db
-      .select()
+      .select({
+        container: containers,
+        hostGpuName: hostNodes.gpuName,
+      })
       .from(containers)
+      .leftJoin(hostNodes, eq(containers.hostId, hostNodes.id))
       .where(eq(containers.email, email))
       .orderBy(desc(containers.startedAt));
 
-    const mapped = list.map((c) => {
+    const mapped = list.map(({ container: c, hostGpuName }) => {
       const start = c.startedAt ? c.startedAt.getTime() : Date.now();
       const end = c.stoppedAt ? c.stoppedAt.getTime() : Date.now();
       const hoursUsed = Math.max(0, (end - start) / 3600000);
@@ -38,7 +42,7 @@ export async function GET(req: Request) {
         stoppedAt: c.stoppedAt ? c.stoppedAt.toISOString() : null,
         warningSent: c.warningSent,
         hoursUsed,
-        gpu: "NVIDIA RTX 4090", // Standard spec for this phase
+        gpu: hostGpuName?.trim() || "Unknown Compute Node",
         cost: hoursUsed * HOURLY_RATE_PAISE,
         containerName: c.containerId
           ? `gpu-node-${c.containerId.substring(0, 8)}`

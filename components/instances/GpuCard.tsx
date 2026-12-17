@@ -26,7 +26,12 @@ export function GpuCard({
         <div className="mt-3 flex items-center gap-2 text-xs text-zinc-400">
           <Cpu className="h-3.5 w-3.5 text-zinc-500" />
           <span className="tabular-nums">
-            {gpu.cores.toLocaleString()} CUDA Cores
+            {gpu.cores.toLocaleString()}{" "}
+            {["cpu", "disabled", "only"].some((k) =>
+              gpu.name.toLowerCase().includes(k),
+            )
+              ? "Cores"
+              : "CUDA Cores"}
           </span>
         </div>
       </div>
