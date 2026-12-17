@@ -100,8 +100,8 @@ describe("CH_004 Phase 3 — Job Catalog, Lease Fencing, Cancel & CPU Discount",
     delete process.env.MAX_STORAGE_MB;
     delete process.env.MAX_RESULTS_MB;
     try {
-      expect(getMaxInputBytes()).toBe(64 * 1024 * 1024);
-      expect(getMaxOutputBytes()).toBe(128 * 1024 * 1024);
+      expect(getMaxInputBytes()).toBe(50 * 1024 * 1024);
+      expect(getMaxOutputBytes()).toBe(50 * 1024 * 1024);
     } finally {
       if (prevIn !== undefined) process.env.MAX_STORAGE_MB = prevIn;
       if (prevOut !== undefined) process.env.MAX_RESULTS_MB = prevOut;

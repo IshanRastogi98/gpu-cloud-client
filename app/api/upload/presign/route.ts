@@ -6,7 +6,7 @@ import { storageUsage, uploadGrants } from "@/drizzle/schema";
 import { getUserByEmail } from "@/lib/user";
 import { sql } from "drizzle-orm";
 import { PresignRequestSchema } from "@/lib/schemas/job.schema";
-import { getMaxInputBytes } from "@/lib/job-catalog";
+import { DEFAULT_MAX_INPUT_MB, getMaxInputBytes } from "@/lib/job-catalog";
 import { getJobUploadUrl, getWorkspaceUploadUrl } from "@/lib/supabase";
 import { ok, fail } from "@/types/api";
 import { randomUUID } from "crypto";
@@ -91,7 +91,7 @@ export async function POST(req: Request) {
     if (fileSize > MAX_BYTES) {
       return NextResponse.json(
         fail(
-          `Storage limit reached (${process.env.MAX_STORAGE_MB ?? 64}MB)`,
+          `Storage limit reached (${process.env.MAX_STORAGE_MB ?? DEFAULT_MAX_INPUT_MB}MB)`,
           413,
         ),
         { status: 413 },
@@ -110,7 +110,7 @@ export async function POST(req: Request) {
     if (reserved.rows.length === 0) {
       return NextResponse.json(
         fail(
-          `Storage limit reached (${process.env.MAX_STORAGE_MB ?? 64}MB)`,
+          `Storage limit reached (${process.env.MAX_STORAGE_MB ?? DEFAULT_MAX_INPUT_MB}MB)`,
           413,
         ),
         { status: 413 },

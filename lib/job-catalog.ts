@@ -1,7 +1,8 @@
 import { z } from "zod";
 
-export const DEFAULT_MAX_INPUT_MB = 64;
-export const DEFAULT_MAX_OUTPUT_MB = 128;
+// 50 MiB aligns with Supabase Storage single-object upload limit
+export const DEFAULT_MAX_INPUT_MB = 50;
+export const DEFAULT_MAX_OUTPUT_MB = 50;
 
 export function getMaxInputBytes(): number {
   return (Number(process.env.MAX_STORAGE_MB) || DEFAULT_MAX_INPUT_MB) * 1024 * 1024;

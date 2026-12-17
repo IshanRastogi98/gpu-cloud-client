@@ -27,7 +27,7 @@ import {
 import { FileUploader } from "./FileUploader";
 
 const MAX_STORAGE_MB = parseInt(
-  process.env.NEXT_PUBLIC_MAX_JOB_SIZE || "64",
+  process.env.NEXT_PUBLIC_MAX_JOB_SIZE || "50",
   10,
 );
 
