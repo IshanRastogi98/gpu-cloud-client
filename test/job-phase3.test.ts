@@ -275,6 +275,10 @@ describe("CH_004 Phase 3 — Job Catalog, Lease Fencing, Cancel & CPU Discount",
 
     try {
       const leaseToken = crypto.randomUUID();
+      const maxBytes = getMaxOutputBytes();
+      const priorBytes = Math.floor(maxBytes * 0.6); // 30 MiB at 50 MiB cap
+      const retryABytes = Math.floor(maxBytes * 0.2); // 10 MiB at 50 MiB cap
+      const retryBBytes = Math.floor(maxBytes * 0.3); // 15 MiB at 50 MiB cap
       const [priorJob] = await db
         .insert(jobs)
         .values({
@@ -282,7 +286,7 @@ describe("CH_004 Phase 3 — Job Catalog, Lease Fencing, Cancel & CPU Discount",
           jobName: "Prior Completed Job",
           jobType: "video-encoding",
           status: "completed",
-          resultSize: 100 * 1024 * 1024,
+          resultSize: priorBytes,
           outputUrl: `https://x.supabase.co/storage/v1/object/sign/results/results/${quotaEmail}/1/old.mp4`,
           inputUrl: `https://x.supabase.co/storage/v1/object/sign/uploads/uploads/${quotaEmail}/${crypto.randomUUID()}.mp4`,
         })
@@ -311,7 +315,7 @@ describe("CH_004 Phase 3 — Job Catalog, Lease Fencing, Cancel & CPU Discount",
             "content-type": "application/json",
             authorization: `Bearer ${mintHostJwt("/api/internal/jobs/:id/presign/upload")}`,
           },
-          body: JSON.stringify({ fileName: "output.mp4", fileSize: 10 * 1024 * 1024, leaseToken }),
+          body: JSON.stringify({ fileName: "output.mp4", fileSize: retryABytes, leaseToken }),
         }),
         { params: Promise.resolve({ id: String(activeJob.id) }) },
       );
@@ -320,8 +324,7 @@ describe("CH_004 Phase 3 — Job Catalog, Lease Fencing, Cancel & CPU Discount",
       expect(afterSignFail.outputUrl).toBeNull();
       expect(afterSignFail.resultSize).toBeNull();
 
-      // (b) Missing storage_usage row + prior job's 100 MiB + new 40 MiB (>128 MiB) must return 413 without touching jobs
-      const maxBytes = getMaxOutputBytes();
+      // (b) Missing storage_usage row + prior job (60% of cap) + >40% of cap (>100%) must return 413 without touching jobs
       const overFreshBytes = maxBytes - (priorJob.resultSize ?? 0) + 1024;
       const fresh413Res = await uploadPresignPost(
         new Request(`http://localhost/api/internal/jobs/${activeJob.id}/presign/upload`, {
@@ -339,7 +342,7 @@ describe("CH_004 Phase 3 — Job Catalog, Lease Fencing, Cancel & CPU Discount",
       expect(after413.outputUrl).toBeNull();
       expect(after413.resultSize).toBeNull();
 
-      // (c) Concurrent retries: Request A succeeds (10 MiB), Request B succeeds (15 MiB -> net +5 MiB), stale token returns 409
+      // (c) Concurrent retries: Request A succeeds (20% of cap), Request B succeeds (30% of cap -> net +10%), stale token returns 409
       const okA = await uploadPresignPost(
         new Request(`http://localhost/api/internal/jobs/${activeJob.id}/presign/upload`, {
           method: "POST",
@@ -347,7 +350,7 @@ describe("CH_004 Phase 3 — Job Catalog, Lease Fencing, Cancel & CPU Discount",
             "content-type": "application/json",
             authorization: `Bearer ${mintHostJwt("/api/internal/jobs/:id/presign/upload")}`,
           },
-          body: JSON.stringify({ fileName: "output.mp4", fileSize: 10 * 1024 * 1024, leaseToken }),
+          body: JSON.stringify({ fileName: "output.mp4", fileSize: retryABytes, leaseToken }),
         }),
         { params: Promise.resolve({ id: String(activeJob.id) }) },
       );
@@ -360,7 +363,7 @@ describe("CH_004 Phase 3 — Job Catalog, Lease Fencing, Cancel & CPU Discount",
             "content-type": "application/json",
             authorization: `Bearer ${mintHostJwt("/api/internal/jobs/:id/presign/upload")}`,
           },
-          body: JSON.stringify({ fileName: "output.mp4", fileSize: 15 * 1024 * 1024, leaseToken }),
+          body: JSON.stringify({ fileName: "output.mp4", fileSize: retryBBytes, leaseToken }),
         }),
         { params: Promise.resolve({ id: String(activeJob.id) }) },
       );
@@ -369,7 +372,7 @@ describe("CH_004 Phase 3 — Job Catalog, Lease Fencing, Cancel & CPU Discount",
         .select()
         .from(storageUsage)
         .where(eq(storageUsage.email, quotaEmail));
-      expect(usageRow.resultsUsedBytes).toBe(100 * 1024 * 1024 + 15 * 1024 * 1024);
+      expect(usageRow.resultsUsedBytes).toBe(priorBytes + retryBBytes);
 
       const stale409 = await uploadPresignPost(
         new Request(`http://localhost/api/internal/jobs/${activeJob.id}/presign/upload`, {
