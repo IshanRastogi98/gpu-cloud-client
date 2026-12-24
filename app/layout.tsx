@@ -25,35 +25,54 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl),
   title: {
-    default: "GPUCloud — Compute, when you need it",
+    default: "GPUCloud — On-Demand GPU Cloud, JupyterLab & Batch Rendering",
     template: "%s · GPUCloud",
   },
   description:
-    "On-demand GPU sessions, background media & 3D rendering jobs, and transparent pay-as-you-go billing.",
+    "Launch isolated GPU JupyterLab sessions, run background FFmpeg video encoding and Blender 3D rendering jobs, and pay transparently from a prepaid wallet.",
   keywords: [
     "GPU cloud",
-    "on-demand GPU",
-    "Jupyter GPU",
-    "FFmpeg transcoding",
-    "Blender rendering",
-    "batch compute",
+    "on-demand GPU rental",
+    "GPU cloud India",
+    "isolated JupyterLab GPU",
+    "cloud FFmpeg video encoding",
+    "cloud Blender rendering",
+    "pay-as-you-go GPU compute",
   ],
   alternates: {
     canonical: "/",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
+  icons: {
+    icon: [
+      { url: "/icon", sizes: "192x192", type: "image/png" },
+      { url: "/icon.svg", type: "image/svg+xml" },
+    ],
+    apple: [{ url: "/apple-icon", sizes: "180x180", type: "image/png" }],
+    shortcut: ["/icon"],
   },
   openGraph: {
     type: "website",
     url: "/",
     siteName: "GPUCloud",
-    title: "GPUCloud — Compute, when you need it",
+    title: "GPUCloud — On-Demand GPU Cloud, JupyterLab & Batch Rendering",
     description:
-      "On-demand GPU sessions, background media & 3D rendering jobs, and transparent pay-as-you-go billing.",
+      "Launch isolated GPU JupyterLab sessions, run background FFmpeg video encoding and Blender 3D rendering jobs, and pay transparently from a prepaid wallet.",
   },
   twitter: {
     card: "summary_large_image",
-    title: "GPUCloud — Compute, when you need it",
+    title: "GPUCloud — On-Demand GPU Cloud, JupyterLab & Batch Rendering",
     description:
-      "On-demand GPU sessions, background media & 3D rendering jobs, and transparent pay-as-you-go billing.",
+      "Launch isolated GPU JupyterLab sessions, run background FFmpeg video encoding and Blender 3D rendering jobs, and pay transparently from a prepaid wallet.",
   },
 };
 
@@ -63,7 +82,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
+    <html lang="en" className="dark" data-scroll-behavior="smooth" suppressHydrationWarning>
       <body
         className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased bg-[#09090b] text-zinc-50 overflow-x-hidden`}
       >

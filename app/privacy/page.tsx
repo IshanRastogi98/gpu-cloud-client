@@ -1,5 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { PublicPageShell } from "@/components/marketing/PublicPageShell";
+import { JsonLd } from "@/components/seo/JsonLd";
+
+const appUrl =
+  process.env.NEXT_PUBLIC_APP_URL ?? "https://gpu-cloud-pi.vercel.app";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
@@ -10,15 +14,24 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <main className="mx-auto min-h-screen max-w-3xl px-5 py-16 text-zinc-100">
-      <Link
-        href="/"
-        className="inline-flex items-center gap-2 text-xs font-medium text-zinc-400 hover:text-zinc-100"
-      >
-        ← Back to GPUCloud
-      </Link>
+    <PublicPageShell>
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "BreadcrumbList",
+          itemListElement: [
+            { "@type": "ListItem", position: 1, name: "Home", item: appUrl },
+            {
+              "@type": "ListItem",
+              position: 2,
+              name: "Privacy Policy",
+              item: `${appUrl}/privacy`,
+            },
+          ],
+        }}
+      />
 
-      <h1 className="mt-6 text-3xl font-bold tracking-[-0.03em]">
+      <h1 className="text-3xl font-bold tracking-[-0.03em]">
         Privacy Policy
       </h1>
       <p className="mt-2 text-sm text-zinc-400">
@@ -71,6 +84,6 @@ export default function PrivacyPage() {
           </p>
         </section>
       </div>
-    </main>
+    </PublicPageShell>
   );
 }
