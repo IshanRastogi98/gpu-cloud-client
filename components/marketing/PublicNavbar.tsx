@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { Menu } from "lucide-react";
 import {
   NavigationMenu,
@@ -50,6 +51,7 @@ const DIRECT_LINKS = [
 
 export function PublicNavbar({ home = false }: { home?: boolean }) {
   const pathname = usePathname();
+  const { status } = useSession();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
@@ -123,20 +125,32 @@ export function PublicNavbar({ home = false }: { home?: boolean }) {
                 </div>
 
                 <div className="space-y-2 border-t border-zinc-800 pt-4">
-                  <Link
-                    href="/auth/login"
-                    onClick={() => setMobileOpen(false)}
-                    className="block rounded-[10px] border border-zinc-800 px-3 py-2 text-center font-semibold text-zinc-100 hover:border-zinc-600"
-                  >
-                    Sign in
-                  </Link>
-                  <Link
-                    href="/auth/register"
-                    onClick={() => setMobileOpen(false)}
-                    className="block rounded-[10px] bg-white px-3 py-2 text-center font-semibold text-zinc-950 hover:bg-zinc-200"
-                  >
-                    Get started ↗
-                  </Link>
+                  {status === "authenticated" ? (
+                    <Link
+                      href="/instances"
+                      onClick={() => setMobileOpen(false)}
+                      className="block rounded-[10px] bg-white px-3 py-2 text-center font-semibold text-zinc-950 hover:bg-zinc-200"
+                    >
+                      Open dashboard ↗
+                    </Link>
+                  ) : (
+                    <>
+                      <Link
+                        href="/auth/login"
+                        onClick={() => setMobileOpen(false)}
+                        className="block rounded-[10px] border border-zinc-800 px-3 py-2 text-center font-semibold text-zinc-100 hover:border-zinc-600"
+                      >
+                        Sign in
+                      </Link>
+                      <Link
+                        href="/auth/register"
+                        onClick={() => setMobileOpen(false)}
+                        className="block rounded-[10px] bg-white px-3 py-2 text-center font-semibold text-zinc-950 hover:bg-zinc-200"
+                      >
+                        Get started ↗
+                      </Link>
+                    </>
+                  )}
                 </div>
               </nav>
             </SheetContent>
@@ -194,7 +208,7 @@ export function PublicNavbar({ home = false }: { home?: boolean }) {
             >
               Guides
             </NavigationMenuTrigger>
-            <NavigationMenuContent className="w-[340px] border border-white/10 bg-[#141418] p-2 text-zinc-100">
+            <NavigationMenuContent className="w-85 border border-white/10 bg-[#141418] p-2 text-zinc-100">
               <ul className="grid gap-1">
                 {GUIDE_LINKS.map((guide) => (
                   <li key={guide.href}>

@@ -1,10 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-
-interface TocItem {
-  id: string;
-  label: string;
-}
+import { DocsToc, type TocItem } from "@/components/marketing/DocsToc";
 
 interface DocsLayoutProps {
   currentPath: string;
@@ -48,22 +44,7 @@ export function DocsLayout({ currentPath, toc, children }: DocsLayoutProps) {
             );
           })}
         </div>
-        {toc.length > 0 && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-zinc-800/80 pt-2.5 text-[11px] text-zinc-400">
-            <span className="font-mono uppercase tracking-wider text-zinc-500">
-              Jump:
-            </span>
-            {toc.map((item) => (
-              <a
-                key={item.id}
-                href={`#${item.id}`}
-                className="transition-colors hover:text-zinc-100"
-              >
-                {item.label}
-              </a>
-            ))}
-          </div>
-        )}
+        {toc.length > 0 && <DocsToc toc={toc} variant="mobile" />}
       </div>
 
       {/* 3-column desktop docs layout */}
@@ -125,18 +106,7 @@ export function DocsLayout({ currentPath, toc, children }: DocsLayoutProps) {
             <p className="mb-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-500">
               On this page
             </p>
-            <ul className="space-y-2 border-l border-zinc-800 pl-3 text-xs">
-              {toc.map((item) => (
-                <li key={item.id}>
-                  <a
-                    href={`#${item.id}`}
-                    className="block text-zinc-400 transition-colors hover:text-zinc-100"
-                  >
-                    {item.label}
-                  </a>
-                </li>
-              ))}
-            </ul>
+            <DocsToc toc={toc} variant="desktop" />
           </div>
         </aside>
       </div>
