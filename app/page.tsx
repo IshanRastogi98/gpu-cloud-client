@@ -110,19 +110,19 @@ export default async function HomePage() {
           <div>
             <div className="flex items-center gap-2.5 text-xs uppercase tracking-[0.16em] text-zinc-300">
               <span className="animate-gpu-pulse h-1.75 w-1.75 rounded-full bg-zinc-50 shadow-[0_0_15px_#fff]" />
-              On-demand GPU compute
+              Isolated GPU &amp; batch compute
             </div>
 
             <h1 className="my-5.5 text-[46px] font-bold leading-[1.02] tracking-[-0.065em] md:text-[clamp(44px,6.4vw,76px)]">
-              Compute power.
+              On-demand GPU compute.{" "}
               <br />
               On your terms.
             </h1>
 
             <p className="max-w-140 text-base leading-relaxed text-zinc-400 md:text-lg">
-              Run GPU workloads when you need them. Launch a session or submit a
-              job, follow its progress, and keep control of your files and
-              spend.
+              Rent an on-demand GPU cloud session in JupyterLab, or run batch
+              video encoding with FFmpeg and 3D rendering with Blender. Follow
+              every stage live and pay transparently from a prepaid INR wallet.
             </p>
 
             <div className="mt-7.5 flex flex-wrap gap-3">
@@ -261,7 +261,7 @@ export default async function HomePage() {
               A focused compute workspace
             </div>
             <h2 className="my-2.5 text-[clamp(30px,4vw,44px)] font-bold leading-[1.1] tracking-tighter">
-              From upload to output,
+              From upload to output,{" "}
               <br />
               with a clear path.
             </h2>
@@ -452,6 +452,60 @@ export default async function HomePage() {
           </div>
         </section>
 
+        {/* Supported GPUs & Prepaid INR Pricing */}
+        <section className="border-t border-white/10 py-14 md:py-18">
+          <div className="mx-auto w-[min(1160px,calc(100%-28px))] md:w-[min(1160px,calc(100%-40px))]">
+            <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+              <div>
+                <div className="text-xs uppercase tracking-[0.16em] text-zinc-300">
+                  Hardware &amp; pricing
+                </div>
+                <h2 className="mt-2 text-[clamp(26px,3vw,38px)] font-bold tracking-tighter">
+                  Prepaid INR billing, no idle surprises.
+                </h2>
+              </div>
+              <Link
+                href="/pricing"
+                className="text-sm font-medium text-zinc-300 underline decoration-white/25 underline-offset-4 transition-colors hover:text-white"
+              >
+                View full pricing &amp; limits →
+              </Link>
+            </div>
+            <div className="mt-7 grid grid-cols-1 gap-3.5 md:grid-cols-3">
+              <article className="rounded-[18px] border border-zinc-800 bg-linear-to-br from-white/3 to-white/1 p-5">
+                <h3 className="text-sm font-semibold text-zinc-50">
+                  Supported GPU Tiers
+                </h3>
+                <p className="mt-2 text-sm text-zinc-400">
+                  Catalog spans RTX 2050, RTX 2060, RTX 3060, RTX 3090, RTX
+                  4060, RTX 4090, A100, and H100 nodes alongside CPU-only batch
+                  workers.
+                </p>
+              </article>
+              <article className="rounded-[18px] border border-zinc-800 bg-linear-to-br from-white/3 to-white/1 p-5">
+                <h3 className="text-sm font-semibold text-zinc-50">
+                  Prepaid INR Wallet
+                </h3>
+                <p className="mt-2 text-sm text-zinc-400">
+                  Top up via Razorpay (₹50–₹1,00,000) and pay only for active
+                  compute time at ₹25/hr standard rate. Queue waiting time is
+                  never billed, and CPU-mode jobs receive a 35% discount.
+                </p>
+              </article>
+              <article className="rounded-[18px] border border-zinc-800 bg-linear-to-br from-white/3 to-white/1 p-5">
+                <h3 className="text-sm font-semibold text-zinc-50">
+                  Storage &amp; Cleanup
+                </h3>
+                <p className="mt-2 text-sm text-zinc-400">
+                  Default single-file limits are 50 MiB for batch job inputs and
+                  outputs, plus 5 MiB workspace storage. Inputs are purged
+                  automatically once a job finishes, fails, or is cancelled.
+                </p>
+              </article>
+            </div>
+          </div>
+        </section>
+
         {/* Newsletter */}
         <section className="bg-[#f1f3f5] py-9 text-[#111318] md:py-10">
           <div className="mx-auto grid w-[min(1160px,calc(100%-28px))] grid-cols-1 items-center gap-6 md:w-[min(1160px,calc(100%-40px))] md:grid-cols-2 md:gap-12">
@@ -460,7 +514,7 @@ export default async function HomePage() {
                 GPUCloud notes
               </div>
               <h2 className="my-3 text-[clamp(30px,3.6vw,44px)] font-bold leading-[1.02] tracking-[-0.055em]">
-                Good compute.
+                Good compute.{" "}
                 <br />
                 Clear updates.
               </h2>
