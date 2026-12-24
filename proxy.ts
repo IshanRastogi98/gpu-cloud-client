@@ -78,6 +78,6 @@ export default auth((req: NextAuthMiddlewareReq) => {
 
 export const config = {
   matcher: [
-    "/((?!api|_next/static|_next/image|favicon.ico|icon(?:\\.svg|\\.png)?|apple-icon|manifest\\.webmanifest|robots\\.txt|sitemap\\.xml|opengraph-image|twitter-image).*)",
+    "/((?!api|_next/static|_next/image|favicon.ico|llms\\.txt|icon(?:\\.svg|\\.png)?|apple-icon|manifest\\.webmanifest|robots\\.txt|sitemap\\.xml|opengraph-image|twitter-image).*)",
   ],
 };

@@ -1,0 +1,19 @@
+# GPUCloud
+
+> On-demand GPU cloud compute for interactive JupyterLab sessions and sandboxed background batch jobs (FFmpeg video encoding and Blender 3D rendering), billed transparently from a prepaid INR wallet.
+
+## Public Pages
+
+- [Home](https://gpu-cloud-pi.vercel.app/): Overview of GPUCloud sessions, batch pipeline stages, and supported GPUs.
+- [Workloads](https://gpu-cloud-pi.vercel.app/workloads): Interactive JupyterLab, FFmpeg video encoding (up to 4K, 600s), and Blender 3D rendering (`--disable-autoexec`).
+- [Pricing & Limits](https://gpu-cloud-pi.vercel.app/pricing): Prepaid INR wallet billing via Razorpay, CPU-mode discount (35% default), and 50 MiB single-file input/output limits.
+- [What Is a GPU Cloud?](https://gpu-cloud-pi.vercel.app/guides/what-is-gpu-cloud): Practical guide to on-demand GPU sessions, batch rendering, and container isolation.
+- [Security & Container Isolation](https://gpu-cloud-pi.vercel.app/security): Zero-database host architecture, short-lived M2M JWTs, egress firewall rules, and sandboxed Docker execution.
+- [FAQ](https://gpu-cloud-pi.vercel.app/faq): Answers about supported workloads, billing, 50 MiB limits, automatic input cleanup, and isolation.
+- [Privacy Policy](https://gpu-cloud-pi.vercel.app/privacy): Data handling and retention policy.
+- [Terms of Service](https://gpu-cloud-pi.vercel.app/terms): Platform terms of use.
+
+## Notes for Automated Agents
+
+- All workspace and compute APIs require authenticated user sessions or short-lived machine-to-machine JWTs.
+- Public documentation pages are listed above; private routes (`/api/`, `/instances`, `/jobs`, `/billing`, `/storage`, `/monitor`, `/auth/`) are excluded from crawling.
