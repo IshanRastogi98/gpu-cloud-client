@@ -194,8 +194,17 @@ describe("E2E HTTP — All unstaged changes against production Next.js server", 
     }
   });
 
-  it("renders expected content, nav links, limits, and structured FAQ/article details", async () => {
-    const homeHtml = await (await fetch(`${baseUrl}/`)).text();
+  it("renders expected content, nav links, limits, Link header, and structured FAQ/article details", async () => {
+    const homeRes = await fetch(`${baseUrl}/`);
+    expect(homeRes.headers.get("link")).toContain(
+      '</llms.txt>; rel="describedby"; type="text/plain"',
+    );
+    const homeHtml = await homeRes.text();
+    expect(homeHtml).toContain("On-demand GPU compute.");
+    expect(homeHtml).toContain("JupyterLab");
+    expect(homeHtml).toContain("FFmpeg");
+    expect(homeHtml).toContain("Blender");
+    expect(homeHtml).toContain("RTX 4090");
     for (const href of [
       "/workloads",
       "/pricing",
@@ -262,19 +271,26 @@ describe("E2E HTTP — All unstaged changes against production Next.js server", 
     }
   });
 
-  it("serves robots.txt, sitemap.xml, and manifest.webmanifest without auth redirects", async () => {
+  it("serves robots.txt (with Content-Signal), llms.txt, sitemap.xml, and manifest.webmanifest without auth redirects", async () => {
     const robotsRes = await fetch(`${baseUrl}/robots.txt`, { redirect: "manual" });
     expect(robotsRes.status).toBe(200);
     const robotsText = await robotsRes.text();
     expect(robotsText).toContain("User-Agent: *");
+    expect(robotsText).toContain("Content-Signal: search=yes, ai-input=yes, ai-train=no");
     expect(robotsText).toContain("OAI-SearchBot");
     expect(robotsText).toContain("PerplexityBot");
-    expect(robotsText).toContain("Google-Extended");
+    expect(robotsText).toMatch(/User-Agent: Google-Extended[\s\S]*Disallow: \//);
     expect(robotsText).toContain("Disallow: /api/");
     expect(robotsText).toContain("Disallow: /instances");
     expect(robotsText).toContain("Disallow: /jobs");
     expect(robotsText).toContain("Sitemap:");
     expect(robotsText).toContain("Host:");
+
+    const llmsRes = await fetch(`${baseUrl}/llms.txt`, { redirect: "manual" });
+    expect(llmsRes.status).toBe(200);
+    const llmsText = await llmsRes.text();
+    expect(llmsText).toContain("# GPUCloud");
+    expect(llmsText).toContain("https://gpu-cloud-pi.vercel.app/workloads");
 
     const sitemapRes = await fetch(`${baseUrl}/sitemap.xml`, { redirect: "manual" });
     expect(sitemapRes.status).toBe(200);

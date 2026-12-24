@@ -45,7 +45,7 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 import manifest from "@/app/manifest";
-import robots from "@/app/robots";
+import { GET as robotsGet } from "@/app/robots.txt/route";
 import sitemap from "@/app/sitemap";
 import {
   size as iconSize,
@@ -145,6 +145,7 @@ describe("Unstaged changes — Favicons, Manifest, Middleware & SEO", () => {
     const regex = new RegExp(`^${rawPattern}$`);
     const excluded = [
       "/favicon.ico",
+      "/llms.txt",
       "/icon",
       "/icon.svg",
       "/icon.png",
@@ -206,33 +207,27 @@ describe("Unstaged changes — Favicons, Manifest, Middleware & SEO", () => {
     }
   });
 
-  it("robots.ts allows public pages for Googlebot and AI crawlers while blocking private paths", () => {
-    const r = robots();
-    const rules = Array.isArray(r.rules) ? r.rules : [r.rules];
-    expect(r.sitemap).toMatch(/\/sitemap\.xml$/);
-    expect(r.host).toBeTruthy();
+  it("robots.txt route emits Content-Signal, blocks Google-Extended, and allows search crawlers", async () => {
+    const res = robotsGet();
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).toContain("Content-Signal: search=yes, ai-input=yes, ai-train=no");
+    expect(text).toMatch(/User-Agent: Google-Extended[\s\S]*Disallow: \//);
+    expect(text).toContain("User-Agent: OAI-SearchBot");
+    expect(text).toContain("User-Agent: PerplexityBot");
+    expect(text).toContain("Allow: /llms.txt");
+    expect(text).toMatch(/Sitemap: .+\/sitemap\.xml/);
+    expect(text).toContain("Host: ");
+  });
 
-    const aiRule = rules.find(
-      (rule) =>
-        Array.isArray(rule.userAgent) &&
-        rule.userAgent.includes("OAI-SearchBot") &&
-        rule.userAgent.includes("PerplexityBot") &&
-        rule.userAgent.includes("Google-Extended"),
-    );
-    expect(aiRule).toBeDefined();
-    expect(aiRule?.allow).toEqual(
-      expect.arrayContaining([
-        "/",
-        "/workloads",
-        "/pricing",
-        "/guides/",
-        "/security",
-        "/faq",
-      ]),
-    );
-    expect(aiRule?.disallow).toEqual(
-      expect.arrayContaining(["/api/", "/instances", "/jobs", "/billing", "/storage"]),
-    );
+  it("app/favicon.ico contains 32x32 and 48x48 entries and duplicate icon1.svg is gone", () => {
+    const ico = fs.readFileSync(path.join(ROOT, "app/favicon.ico"));
+    expect(ico.readUInt16LE(0)).toBe(0);
+    expect(ico.readUInt16LE(2)).toBe(1);
+    expect(ico.readUInt16LE(4)).toBe(2);
+    const sizes = [ico[6], ico[22]].sort((a, b) => a - b);
+    expect(sizes).toEqual([32, 48]);
+    expect(fs.existsSync(path.join(ROOT, "app/icon1.svg"))).toBe(false);
   });
 
   it("all public pages export distinct metadata, canonical paths, and JSON-LD schemas", () => {
