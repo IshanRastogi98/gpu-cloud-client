@@ -7,6 +7,7 @@ const PRIVATE_PATHS = [
   "/billing",
   "/storage",
   "/monitor",
+  "/workspace-guides",
   "/auth/",
   "/test-top-up",
 ];

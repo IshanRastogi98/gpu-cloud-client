@@ -8,11 +8,11 @@ import axios from "axios";
 import { Menu, LogOut, Wallet } from "lucide-react";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
-import { Sidebar, WORKSPACE_NAV, ACCOUNT_NAV } from "./Sidebar";
+import { Sidebar, WORKSPACE_NAV, ACCOUNT_NAV, RESOURCES_NAV } from "./Sidebar";
 import { useVisibleInterval } from "@/hooks/useVisibleInterval";
 import type { ApiResponse } from "@/types/api";
 
-const ALL_NAV = [...WORKSPACE_NAV, ...ACCOUNT_NAV];
+const ALL_NAV = [...WORKSPACE_NAV, ...ACCOUNT_NAV, ...RESOURCES_NAV];
 
 export function Topbar() {
   const pathname = usePathname();

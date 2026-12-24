@@ -2,7 +2,14 @@ import { auth } from "@/app/api/auth/[...nextauth]/route";
 import { NextResponse, type NextRequest } from "next/server";
 import type { Session } from "next-auth";
 
-const PROTECTED = ["/instances", "/jobs", "/billing", "/storage", "/monitor"];
+const PROTECTED = [
+  "/instances",
+  "/jobs",
+  "/billing",
+  "/storage",
+  "/monitor",
+  "/workspace-guides",
+];
 const AUTH_PAGES = ["/auth/login", "/auth/register"];
 
 const IS_DEV = process.env.NODE_ENV !== "production";

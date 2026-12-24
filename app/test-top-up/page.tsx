@@ -183,7 +183,7 @@ export default function TestTopUpPage() {
         </Card>
       </div>
       <Tabs defaultValue="transactions" className="w-full">
-        <TabsList className="grid w-full md:w-[400px] grid-cols-2 bg-white/5 border border-white/10 p-1 rounded-xl">
+        <TabsList className="grid w-full md:w-100 grid-cols-2 bg-white/5 border border-white/10 p-1 rounded-xl">
           <TabsTrigger
             value="transactions"
             className="rounded-lg data-[state=active]:bg-zinc-100 data-[state=active]:text-zinc-950"

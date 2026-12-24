@@ -9,6 +9,7 @@ import {
   Activity,
   HardDrive,
   CreditCard,
+  BookOpen,
 } from "lucide-react";
 
 export const WORKSPACE_NAV =
@@ -27,6 +28,10 @@ export const WORKSPACE_NAV =
 
 export const ACCOUNT_NAV = [
   { name: "Billing", href: "/billing", icon: CreditCard },
+] as const;
+
+export const RESOURCES_NAV = [
+  { name: "Guides", href: "/workspace-guides", icon: BookOpen },
 ] as const;
 
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
@@ -94,6 +99,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         <nav aria-label="Workspace navigation" className="space-y-5">
           {renderGroup("Workspace", WORKSPACE_NAV)}
           {renderGroup("Account", ACCOUNT_NAV)}
+          {renderGroup("Resources", RESOURCES_NAV)}
         </nav>
       </div>
 
