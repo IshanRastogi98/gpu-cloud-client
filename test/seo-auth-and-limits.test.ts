@@ -207,20 +207,33 @@ describe("Unstaged changes — Favicons, Manifest, Middleware & SEO", () => {
     }
   });
 
-  it("robots.txt route emits Content-Signal, blocks Google-Extended, and allows search crawlers", async () => {
+  it("robots.txt route emits Content-Signal and explicit rules for search and training AI crawlers", async () => {
     const res = robotsGet();
     expect(res.status).toBe(200);
     const text = await res.text();
     expect(text).toContain("Content-Signal: search=yes, ai-input=yes, ai-train=no");
-    expect(text).toMatch(/User-Agent: Google-Extended[\s\S]*Disallow: \//);
-    expect(text).toContain("User-Agent: OAI-SearchBot");
-    expect(text).toContain("User-Agent: PerplexityBot");
-    expect(text).toContain("Allow: /llms.txt");
+    for (const agent of [
+      "*",
+      "Googlebot",
+      "OAI-SearchBot",
+      "Claude-SearchBot",
+      "PerplexityBot",
+    ]) {
+      expect(text).toMatch(
+        new RegExp(`User-agent: ${agent === "*" ? "\\*" : agent}[\\s\\S]*?Allow: /`),
+      );
+    }
+    for (const blocked of ["GPTBot", "ClaudeBot", "Google-Extended"]) {
+      expect(text).toMatch(
+        new RegExp(`User-agent: ${blocked}[\\s\\S]*?Disallow: /`),
+      );
+    }
+    expect(text).toContain("Disallow: /api/");
     expect(text).toMatch(/Sitemap: .+\/sitemap\.xml/);
     expect(text).toContain("Host: ");
   });
 
-  it("app/favicon.ico contains 32x32 and 48x48 entries and duplicate icon1.svg is gone", () => {
+  it("app/favicon.ico contains 32x32 and 48x48 entries, layout.tsx declares it, and icon1.svg is gone", () => {
     const ico = fs.readFileSync(path.join(ROOT, "app/favicon.ico"));
     expect(ico.readUInt16LE(0)).toBe(0);
     expect(ico.readUInt16LE(2)).toBe(1);
@@ -228,6 +241,26 @@ describe("Unstaged changes — Favicons, Manifest, Middleware & SEO", () => {
     const sizes = [ico[6], ico[22]].sort((a, b) => a - b);
     expect(sizes).toEqual([32, 48]);
     expect(fs.existsSync(path.join(ROOT, "app/icon1.svg"))).toBe(false);
+
+    const icons = rootMetadata.icons as {
+      icon?: Array<{ url: string; sizes?: string; type?: string }>;
+      shortcut?: string[];
+    };
+    expect(icons?.icon).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          url: "/favicon.ico",
+          sizes: "32x32 48x48",
+          type: "image/x-icon",
+        }),
+        expect.objectContaining({
+          url: "/icon",
+          sizes: "192x192",
+          type: "image/png",
+        }),
+      ]),
+    );
+    expect(icons?.shortcut).toEqual(["/favicon.ico"]);
   });
 
   it("all public pages export distinct metadata, canonical paths, and JSON-LD schemas", () => {
