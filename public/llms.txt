@@ -8,6 +8,8 @@
 - [Workloads](https://gpu-cloud-pi.vercel.app/workloads): Interactive JupyterLab, FFmpeg video encoding (up to 4K, 600s), and Blender 3D rendering (`--disable-autoexec`).
 - [Pricing & Limits](https://gpu-cloud-pi.vercel.app/pricing): Prepaid INR wallet billing via Razorpay, CPU-mode discount (35% default), and 50 MiB single-file input/output limits.
 - [What Is a GPU Cloud?](https://gpu-cloud-pi.vercel.app/guides/what-is-gpu-cloud): Practical guide to on-demand GPU sessions, batch rendering, and container isolation.
+- [FFmpeg Video Encoding Guide](https://gpu-cloud-pi.vercel.app/guides/ffmpeg-video-encoding): Up to 4K landscape/portrait encoding, 600s cap, presets, 35% CPU-mode discount, and 50 MiB limits.
+- [Blender 3D Rendering Guide](https://gpu-cloud-pi.vercel.app/guides/blender-3d-rendering): Single-frame Cycles rendering with `--disable-autoexec`, clamped resolution/samples, and zero outbound network access.
 - [Security & Container Isolation](https://gpu-cloud-pi.vercel.app/security): Zero-database host architecture, short-lived M2M JWTs, egress firewall rules, and sandboxed Docker execution.
 - [FAQ](https://gpu-cloud-pi.vercel.app/faq): Answers about supported workloads, billing, 50 MiB limits, automatic input cleanup, and isolation.
 - [Privacy Policy](https://gpu-cloud-pi.vercel.app/privacy): Data handling and retention policy.

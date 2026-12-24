@@ -9,7 +9,13 @@ const appUrl =
 export const metadata: Metadata = {
   title: "FAQ — Frequently Asked Questions",
   description:
-    "Answers to common questions about GPUCloud workloads, pricing, 50 MiB file limits, automatic file cleanup, container isolation, and wallet billing.",
+    "Answers to common questions about GPUCloud workloads, live host GPUs, Razorpay INR wallet billing, 4-hour session caps, 50 MiB file limits, automatic cleanup, and container isolation.",
+  keywords: [
+    "GPUCloud FAQ",
+    "GPU rental billing",
+    "50 MiB upload limit",
+    "JupyterLab session limit",
+  ],
   alternates: { canonical: "/faq" },
   openGraph: {
     title: "FAQ — Frequently Asked Questions · GPUCloud",
@@ -17,28 +23,54 @@ export const metadata: Metadata = {
       "Common questions about GPUCloud sessions, batch video encoding, Blender rendering, billing, and security.",
     url: "/faq",
   },
+  twitter: {
+    card: "summary_large_image",
+    title: "FAQ — Frequently Asked Questions · GPUCloud",
+    description:
+      "Answers on GPUCloud workloads, Razorpay INR wallet, 4-hour session cap, 50 MiB limits, and container isolation.",
+  },
 };
 
 const FAQS = [
   {
     q: "What workloads does GPUCloud support?",
-    a: "GPUCloud supports interactive isolated JupyterLab sessions as well as background batch jobs for FFmpeg video encoding (up to 4K landscape or portrait) and Blender 3D rendering.",
+    a: "GPUCloud supports interactive isolated JupyterLab sessions as well as background batch jobs for FFmpeg video encoding (up to 4K landscape or portrait, max 600s) and Blender 3D rendering (.blend to .png).",
   },
   {
-    q: "How does billing work?",
-    a: "You add funds to your prepaid wallet via Razorpay and pay only for active compute time. Time spent waiting in the queue is not billed, and CPU-mode batch jobs receive an automatic discount.",
+    q: "How do I know which GPUs are available?",
+    a: "Available GPUs are reported live from online compute hosts via nvidia-smi and shown directly in the Instances dashboard before you launch a session. Batch workers can run on GPU or CPU depending on the workload.",
+  },
+  {
+    q: "How does prepaid INR wallet billing work?",
+    a: "You top up your wallet in INR via Razorpay (₹50 to ₹1,00,000) and pay only for active compute time. Queue waiting time is never billed, and CPU-mode batch jobs receive an automatic discount (35% default).",
+  },
+  {
+    q: "What happens if a container fails to boot or a host crashes?",
+    a: "If an interactive container fails before reaching running state, 0 paise are billed. Crash reports from unhealthy hosts are also excluded from billing, and active batch jobs are requeued automatically during host drain or lease expiry.",
+  },
+  {
+    q: "Are there session duration or balance minimums?",
+    a: "Interactive JupyterLab sessions have a 240-minute (4-hour) maximum cap, and launching requires enough balance for at least 120 minutes of runtime (with a warning email when remaining balance drops below 2 hours).",
+  },
+  {
+    q: "Is data inside a JupyterLab container persisted after stopping?",
+    a: "No. Interactive containers use an ephemeral 2 GiB /home/jovyan/work volume that is removed when the session stops. Download or save important outputs before ending your session.",
   },
   {
     q: "What is the maximum file upload and result size?",
-    a: "The default single-file limit is 50 MiB for both job inputs and job output results, aligned with Supabase Storage single-object limits.",
+    a: "The default single-file limit is 50 MiB for both batch job inputs and job output results (aligned with Supabase Storage single-object limits), plus 5 MiB for general workspace storage.",
   },
   {
     q: "When are my uploaded input files deleted?",
-    a: "Job input files are deleted automatically from storage once the job finishes, fails, or is cancelled. Expired unclaimed upload grants and stale temporary files are swept automatically by scheduled cleanup jobs.",
+    a: "Job input files are deleted automatically from storage once the job completes, fails, or is cancelled. Expired unclaimed upload grants and stale temporary files are swept automatically by scheduled cleanup crons.",
   },
   {
     q: "How are my workloads isolated from other users?",
-    a: "Compute hosts have no direct database access. Batch containers run with read-only root filesystems, dropped Linux capabilities, strict tmpfs/fsize limits, and zero outbound network access.",
+    a: "Compute hosts have no direct database access. Batch containers run with read-only root filesystems, dropped Linux capabilities, strict tmpfs/fsize limits, and zero outbound network access. Interactive containers run behind a Docker bridge egress firewall.",
+  },
+  {
+    q: "Can I use external textures or scripts in Blender jobs?",
+    a: "Blender runs with --disable-autoexec and no network access. Pack all textures and libraries directly into your .blend file before uploading — external paths outside /input/ are rejected.",
   },
 ] as const;
 

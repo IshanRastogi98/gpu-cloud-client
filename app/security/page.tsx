@@ -9,13 +9,26 @@ const appUrl =
 export const metadata: Metadata = {
   title: "Security & Container Isolation",
   description:
-    "How GPUCloud protects workloads and accounts using zero-trust host authentication, isolated Docker containers, egress firewall rules, and short-lived signed storage URLs.",
+    "How GPUCloud protects workloads and accounts using zero-database host authentication, HS256 M2M JWTs with nonce replay protection, isolated Docker containers, egress firewall rules, and short-lived signed storage URLs.",
+  keywords: [
+    "GPUCloud security",
+    "Docker container isolation",
+    "zero-trust compute host",
+    "egress firewall",
+    "signed storage URLs",
+  ],
   alternates: { canonical: "/security" },
   openGraph: {
     title: "Security & Container Isolation · GPUCloud",
     description:
       "Container sandboxing, signed storage access, short-lived M2M JWTs, and automatic input cleanup.",
     url: "/security",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Security & Container Isolation · GPUCloud",
+    description:
+      "Zero-DB compute hosts, read-only batch sandboxes, egress firewalls, and fail-closed rate limiting.",
   },
 };
 
@@ -46,7 +59,8 @@ export default function SecurityPage() {
       </h1>
       <p className="mt-4 max-w-2xl text-base leading-relaxed text-zinc-400">
         Every control-plane route, storage request, and compute host container
-        is designed around least-privilege access and clean teardown.
+        is designed around least-privilege access, strict sandboxing, and clean
+        teardown.
       </p>
 
       <div className="mt-12 grid gap-4 md:grid-cols-2">
@@ -55,9 +69,9 @@ export default function SecurityPage() {
             Zero Database Access on Hosts
           </h2>
           <p className="mt-2 text-sm text-zinc-400">
-            Compute hosts never hold database credentials. All communication
-            between hosts and the control plane uses short-lived, action-scoped
-            signed JWTs with nonce replay protection.
+            Compute hosts never hold database credentials. Host-to-control-plane
+            requests use short-lived, action-scoped <code>HS256</code> JWTs with{" "}
+            <code>jti</code> nonce replay protection and secret rotation.
           </p>
         </section>
 
@@ -66,9 +80,10 @@ export default function SecurityPage() {
             Sandboxed Batch Containers
           </h2>
           <p className="mt-2 text-sm text-zinc-400">
-            Batch jobs run with dropped Linux capabilities, read-only root
-            filesystems, <code>no-new-privileges</code>, strict <code>tmpfs</code>{" "}
-            and file-size limits, and zero outbound network access.
+            Batch jobs run with <code>CapDrop: ALL</code>, read-only root
+            filesystems, <code>no-new-privileges</code>, strict{" "}
+            <code>tmpfs</code> and <code>fsize</code> limits, and{" "}
+            <code>NetworkMode: none</code>.
           </p>
         </section>
 
@@ -88,9 +103,33 @@ export default function SecurityPage() {
             Interactive Network Egress Firewall
           </h2>
           <p className="mt-2 text-sm text-zinc-400">
-            Interactive containers run on a dedicated Docker bridge with
-            egress firewall rules blocking private RFC1918 networks and local
-            host services.
+            Interactive containers run on a dedicated Docker bridge with{" "}
+            <code>enable_icc=false</code> and <code>DOCKER-USER</code> firewall
+            rules blocking private RFC1918 networks and local host services,
+            verified at boot with a canary egress check.
+          </p>
+        </section>
+
+        <section className="rounded-2xl border border-zinc-800 bg-zinc-950 p-6">
+          <h2 className="text-lg font-semibold text-zinc-50">
+            Fail-Closed Auth &amp; Webhook Limits
+          </h2>
+          <p className="mt-2 text-sm text-zinc-400">
+            Signup, OTP verification, OTP resend, and invalid Razorpay webhook
+            probes are protected by Upstash Redis rate limiting in{" "}
+            <code>failClosed</code> mode, plus timing-safe HMAC verification.
+          </p>
+        </section>
+
+        <section className="rounded-2xl border border-zinc-800 bg-zinc-950 p-6">
+          <h2 className="text-lg font-semibold text-zinc-50">
+            Strict HTTP Security Headers
+          </h2>
+          <p className="mt-2 text-sm text-zinc-400">
+            All web responses enforce Content-Security-Policy,{" "}
+            <code>X-Frame-Options: DENY</code>,{" "}
+            <code>X-Content-Type-Options: nosniff</code>, and HSTS in
+            production.
           </p>
         </section>
       </div>
@@ -107,6 +146,12 @@ export default function SecurityPage() {
           className="inline-flex items-center justify-center rounded-[10px] border border-zinc-700 px-5 py-2.5 text-sm font-semibold text-zinc-100 transition hover:border-zinc-500"
         >
           Terms of Service
+        </Link>
+        <Link
+          href="/guides/what-is-gpu-cloud"
+          className="inline-flex items-center justify-center rounded-[10px] border border-zinc-700 px-5 py-2.5 text-sm font-semibold text-zinc-100 transition hover:border-zinc-500"
+        >
+          Read GPU cloud guide
         </Link>
       </div>
     </PublicPageShell>

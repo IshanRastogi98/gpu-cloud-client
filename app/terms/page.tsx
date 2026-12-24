@@ -8,8 +8,20 @@ const appUrl =
 export const metadata: Metadata = {
   title: "Terms of Service",
   description:
-    "Terms governing GPUCloud on-demand compute sessions, batch jobs, storage quotas, and wallet billing.",
+    "Terms governing GPUCloud interactive JupyterLab sessions, batch jobs, 50 MiB storage quotas, 4-hour session limits, and prepaid INR wallet billing.",
   alternates: { canonical: "/terms" },
+  openGraph: {
+    title: "Terms of Service · GPUCloud",
+    description:
+      "Acceptable workloads, per-minute wallet metering, 4-hour session caps, and storage retention on GPUCloud.",
+    url: "/terms",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Terms of Service · GPUCloud",
+    description:
+      "Terms governing GPUCloud interactive sessions, batch jobs, quotas, and prepaid INR wallet billing.",
+  },
 };
 
 export default function TermsPage() {
@@ -35,43 +47,46 @@ export default function TermsPage() {
         Terms of Service
       </h1>
       <p className="mt-2 text-sm text-zinc-400">
-        Last updated: December 17, 2026
+        Last updated: December 25, 2026
       </p>
 
       <div className="mt-8 space-y-6 text-sm leading-relaxed text-zinc-300">
         <section className="space-y-2">
           <h2 className="text-base font-semibold text-zinc-100">
-            1. Acceptable Workloads
+            1. Acceptable Workloads &amp; Isolation
           </h2>
           <p>
             Compute resources may only be used for lawful workloads within
-            supported container and batch job specifications (FFmpeg video
-            encoding and Blender 3D rendering). Attempting to bypass container
-            isolation, network restrictions, or storage quotas is prohibited.
+            supported container and batch job specifications (JupyterLab, FFmpeg
+            video encoding, and Blender 3D rendering). Attempting to bypass
+            container isolation, egress firewall rules, or storage quotas is
+            prohibited.
           </p>
         </section>
 
         <section className="space-y-2">
           <h2 className="text-base font-semibold text-zinc-100">
-            2. Metering &amp; Wallet Billing
+            2. Session Caps, Metering &amp; Wallet Billing
           </h2>
           <p>
-            Interactive GPU sessions and batch compute jobs are metered per
-            started minute at the applicable GPU or discounted CPU rate. Wallet
-            credits are non-refundable once consumed, and outstanding debt must
-            be settled before launching new compute sessions.
+            Interactive JupyterLab sessions have a 240-minute (4-hour) cap,
+            require at least 120 minutes of wallet balance to launch, and use an
+            ephemeral 2 GiB workspace that is wiped upon stop. Active compute is
+            metered per started minute (0 paise on failed boots). Consumed
+            wallet credits are non-refundable, and any outstanding debt must be
+            settled before launching new workloads.
           </p>
         </section>
 
         <section className="space-y-2">
           <h2 className="text-base font-semibold text-zinc-100">
-            3. Storage Limits &amp; Retention
+            3. Storage Limits &amp; Automated Cleanup
           </h2>
           <p>
-            Input uploads, workspace files, and job results are subject to
-            published per-account storage quotas. Unreferenced or expired
-            temporary files are periodically purged by automated storage
-            reclamation.
+            Batch inputs and outputs are subject to published single-file
+            limits (50 MiB default; 5 MiB workspace storage). Batch inputs are
+            purged on completion, failure, or cancellation, and expired grants
+            or orphaned files are swept by automated cleanup jobs.
           </p>
         </section>
       </div>
