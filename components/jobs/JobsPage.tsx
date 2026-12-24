@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useMemo } from "react";
+import { useSession } from "next-auth/react";
 import axios from "axios";
 import { toast } from "sonner";
 import { logger } from "@/lib/logger";
@@ -13,6 +14,7 @@ import { SubmitJobForm } from "./SubmitJobForm";
 type JobFilter = "all" | "active" | "completed" | "ended";
 
 export function JobsPage() {
+  const { status } = useSession();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<JobFilter>("all");
@@ -26,10 +28,26 @@ export function JobsPage() {
         toast.error(res.data?.message || "Failed to fetch jobs");
       }
     } catch (err: unknown) {
-      logger.error({ err }, "[JobsPage]");
       if (axios.isAxiosError(err)) {
-        toast.error(err.response?.data?.message || "Failed to fetch jobs");
+        const httpStatus = err.response?.status;
+        if (httpStatus === 401) {
+          return;
+        }
+        const msg =
+          (err.response?.data as ApiResponse | undefined)?.message ||
+          err.message ||
+          "Failed to fetch jobs";
+        if (httpStatus && httpStatus >= 400 && httpStatus < 500) {
+          logger.info({ status: httpStatus, msg }, "[JobsPage]");
+        } else {
+          logger.error({ status: httpStatus, msg }, "[JobsPage]");
+        }
+        toast.error(msg);
       } else {
+        logger.error(
+          { msg: err instanceof Error ? err.message : String(err) },
+          "[JobsPage]",
+        );
         toast.error("Failed to fetch jobs");
       }
     } finally {
@@ -37,7 +55,7 @@ export function JobsPage() {
     }
   }, []);
 
-  useVisibleInterval(fetchJobs, 5000);
+  useVisibleInterval(fetchJobs, 5000, status === "authenticated");
 
   const activeCount = jobs.filter((j) =>
     ["pending", "queued", "starting", "processing"].includes(j.status),

@@ -4,8 +4,49 @@ import GitHub from "next-auth/providers/github";
 import Credentials from "next-auth/providers/credentials";
 import { LoginSchema } from "@/lib/schemas/user.schema";
 import { getUserByEmail, createOAuthUser, normalizeEmail } from "@/lib/user";
+import { db } from "@/lib/db";
+import { users } from "@/drizzle/schema";
+import { sql } from "drizzle-orm";
 import { verifyPassword } from "@/lib/crypto";
 import { logger, formatApiError } from "@/lib/logger";
+
+const SESSION_CHECK_TTL_MS = 30_000;
+const sessionCheckCache = new Map<
+  string,
+  { id: string; isVerified: boolean; sessionVersion: number; checkedAt: number }
+>();
+
+async function getSessionCheckUser(email: string) {
+  const key = normalizeEmail(email);
+  const cached = sessionCheckCache.get(key);
+  if (cached && Date.now() - cached.checkedAt < SESSION_CHECK_TTL_MS) {
+    return cached;
+  }
+
+  const [row] = await db
+    .select({
+      id: users.id,
+      isVerified: users.isVerified,
+      sessionVersion: users.sessionVersion,
+    })
+    .from(users)
+    .where(sql`lower(${users.email}) = ${key}`)
+    .limit(1);
+
+  if (!row) {
+    sessionCheckCache.delete(key);
+    return null;
+  }
+
+  const entry = {
+    id: row.id,
+    isVerified: Boolean(row.isVerified),
+    sessionVersion: row.sessionVersion,
+    checkedAt: Date.now(),
+  };
+  sessionCheckCache.set(key, entry);
+  return entry;
+}
 
 export class EmailNotVerifiedError extends CredentialsSignin {
   code = "EMAIL_NOT_VERIFIED";
@@ -155,18 +196,30 @@ export const authOptions: NextAuthConfig = {
         return token;
       }
 
+      if (token.revoked) {
+        return token;
+      }
+
       if (token.email) {
-        const dbUser = await getUserByEmail(token.email);
-        if (
-          !dbUser ||
-          (token.sessionVersion !== undefined &&
-            dbUser.sessionVersion !== token.sessionVersion)
-        ) {
-          token.revoked = true;
-          return token;
+        try {
+          const dbUser = await getSessionCheckUser(token.email);
+          if (
+            !dbUser ||
+            (token.sessionVersion !== undefined &&
+              dbUser.sessionVersion !== token.sessionVersion)
+          ) {
+            token.revoked = true;
+            return token;
+          }
+          token.id = dbUser.id;
+          token.isVerified = dbUser.isVerified;
+        } catch (error) {
+          // Keep the signed JWT valid across transient Neon cold starts / network blips
+          logger.warn(
+            formatApiError(undefined, error),
+            "[auth.jwt.getSessionCheckUser] transient DB error; preserving session",
+          );
         }
-        token.id = dbUser.id;
-        token.isVerified = Boolean(dbUser.isVerified);
       }
 
       return token;

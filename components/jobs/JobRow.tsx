@@ -101,10 +101,23 @@ export function JobRow({
         toast.error(res.data?.message || "Failed to retry job");
       }
     } catch (err: unknown) {
-      logger.error({ err }, "[JobRow.handleRetry]");
       if (axios.isAxiosError(err)) {
-        toast.error(err.response?.data?.message || "Failed to retry job");
+        const status = err.response?.status;
+        const msg =
+          (err.response?.data as ApiResponse | undefined)?.message ||
+          err.message ||
+          "Failed to retry job";
+        if (status && status >= 400 && status < 500) {
+          logger.info({ status, msg, jobId: job.id }, "[JobRow.handleRetry]");
+        } else {
+          logger.error({ status, msg, jobId: job.id }, "[JobRow.handleRetry]");
+        }
+        toast.error(msg);
       } else {
+        logger.error(
+          { msg: err instanceof Error ? err.message : String(err), jobId: job.id },
+          "[JobRow.handleRetry]",
+        );
         toast.error("Failed to retry job");
       }
     } finally {

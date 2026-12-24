@@ -18,6 +18,7 @@ export function Topbar() {
   const pathname = usePathname();
   const { data: session } = useSession();
   const [open, setOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [balancePaise, setBalancePaise] = useState<number | null>(null);
 
   const currentSection =
@@ -41,8 +42,19 @@ export function Topbar() {
 
   useVisibleInterval(fetchBalance, 30_000, Boolean(session?.user?.email));
 
+  const handleSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await signOut({ redirect: false });
+    } finally {
+      // Full navigation clears Next.js router and SessionProvider caches cleanly
+      window.location.href = "/auth/login";
+    }
+  };
+
   return (
-    <header className="sticky top-0 z-20 flex h-[54px] shrink-0 items-center justify-between border-b border-zinc-800 bg-[#09090b]/85 px-4 backdrop-blur-md md:px-7">
+    <header className="sticky top-0 z-20 flex h-13.5 shrink-0 items-center justify-between border-b border-zinc-800 bg-[#09090b]/85 px-4 backdrop-blur-md md:px-7">
       <div className="flex items-center gap-3">
         <div className="md:hidden">
           <Sheet open={open} onOpenChange={setOpen}>
@@ -60,7 +72,7 @@ export function Topbar() {
             />
             <SheetContent
               side="left"
-              className="w-[248px] border-zinc-800 bg-[#0d0d10] p-0 text-zinc-50"
+              className="w-62 border-zinc-800 bg-[#0d0d10] p-0 text-zinc-50"
             >
               <Sidebar onNavigate={() => setOpen(false)} />
             </SheetContent>
@@ -91,11 +103,14 @@ export function Topbar() {
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => signOut({ callbackUrl: "/auth/login" })}
-          className="h-8 gap-1.5 rounded-lg border border-zinc-800 bg-transparent px-2.5 text-xs text-zinc-400 hover:border-zinc-700 hover:bg-zinc-900 hover:text-zinc-100"
+          disabled={signingOut}
+          onClick={() => void handleSignOut()}
+          className="h-8 gap-1.5 rounded-lg border border-zinc-800 bg-transparent px-2.5 text-xs text-zinc-400 hover:border-zinc-700 hover:bg-zinc-900 hover:text-zinc-100 disabled:opacity-60"
         >
           <LogOut className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Sign out</span>
+          <span className="hidden sm:inline">
+            {signingOut ? "Signing out…" : "Sign out"}
+          </span>
         </Button>
       </div>
     </header>

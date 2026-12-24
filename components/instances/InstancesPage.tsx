@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { useSession } from "next-auth/react";
 import axios from "axios";
 import { toast } from "sonner";
 import { logger } from "@/lib/logger";
@@ -13,6 +14,7 @@ import { GpuCatalog } from "./GpuCatalog";
 import { ContainerList } from "./ContainerList";
 
 export function InstancesPage() {
+  const { status } = useSession();
   const [gpus, setGpus] = useState<GpuSpec[]>([]);
   const [containers, setContainers] = useState<Container[]>([]);
   const [loading, setLoading] = useState(true);
@@ -23,6 +25,17 @@ export function InstancesPage() {
         axios.get<ApiResponse<GpuSpec[]>>("/api/gpu/available"),
         axios.get<ApiResponse<Container[]>>("/api/containers"),
       ]);
+
+      const isUnauthorized =
+        (gpuRes.status === "rejected" &&
+          axios.isAxiosError(gpuRes.reason) &&
+          gpuRes.reason.response?.status === 401) ||
+        (contRes.status === "rejected" &&
+          axios.isAxiosError(contRes.reason) &&
+          contRes.reason.response?.status === 401);
+      if (isUnauthorized) {
+        return;
+      }
 
       const gpuError = getErrorMessage(gpuRes);
       const contError = getErrorMessage(contRes);
@@ -62,7 +75,7 @@ export function InstancesPage() {
     }
   }, []);
 
-  useVisibleInterval(fetchData, 5000);
+  useVisibleInterval(fetchData, 5000, status === "authenticated");
 
   const activeCount = containers.filter((c) =>
     ["running", "booting"].includes(c.status),
