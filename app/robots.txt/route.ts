@@ -1,4 +1,6 @@
-const DISALLOW_PRIVATE = [
+const ALLOW_TRAINING = false;
+
+const PRIVATE_PATHS = [
   "/api/",
   "/instances",
   "/jobs",
@@ -9,44 +11,32 @@ const DISALLOW_PRIVATE = [
   "/test-top-up",
 ];
 
-const ALLOW_PUBLIC = [
-  "/",
-  "/workloads",
-  "/pricing",
-  "/guides/",
-  "/security",
-  "/faq",
-  "/privacy",
-  "/terms",
-  "/llms.txt",
-];
+function buildGroup(agent: string, allowed = true): string {
+  return [
+    `User-agent: ${agent}`,
+    `Content-Signal: search=yes, ai-input=yes, ai-train=${ALLOW_TRAINING ? "yes" : "no"}`,
+    ...(allowed
+      ? ["Allow: /", ...PRIVATE_PATHS.map((p) => `Disallow: ${p}`)]
+      : ["Disallow: /"]),
+  ].join("\n");
+}
 
 export function GET(): Response {
   const baseUrl =
     process.env.NEXT_PUBLIC_APP_URL ?? "https://gpu-cloud-pi.vercel.app";
 
-  const lines: string[] = [
-    "User-Agent: *",
-    "Content-Signal: search=yes, ai-input=yes, ai-train=no",
-    "Allow: /",
-    ...DISALLOW_PRIVATE.map((path) => `Disallow: ${path}`),
+  const body = [
+    ...["*", "Googlebot", "OAI-SearchBot", "Claude-SearchBot", "PerplexityBot"].map(
+      (agent) => buildGroup(agent, true),
+    ),
+    ...["GPTBot", "ClaudeBot", "Google-Extended"].map((agent) =>
+      buildGroup(agent, ALLOW_TRAINING),
+    ),
+    `Host: ${baseUrl}\nSitemap: ${baseUrl}/sitemap.xml`,
     "",
-    "User-Agent: OAI-SearchBot",
-    "User-Agent: PerplexityBot",
-    "Content-Signal: search=yes, ai-input=yes, ai-train=no",
-    ...ALLOW_PUBLIC.map((path) => `Allow: ${path}`),
-    ...DISALLOW_PRIVATE.map((path) => `Disallow: ${path}`),
-    "",
-    "User-Agent: Google-Extended",
-    "Content-Signal: search=yes, ai-input=yes, ai-train=no",
-    "Disallow: /",
-    "",
-    `Host: ${baseUrl}`,
-    `Sitemap: ${baseUrl}/sitemap.xml`,
-    "",
-  ];
+  ].join("\n\n");
 
-  return new Response(lines.join("\n"), {
+  return new Response(body, {
     status: 200,
     headers: {
       "Content-Type": "text/plain; charset=utf-8",

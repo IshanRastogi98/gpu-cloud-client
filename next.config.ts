@@ -11,9 +11,30 @@ const nextConfig: NextConfig = {
             key: "Link",
             value: '</llms.txt>; rel="describedby"; type="text/plain"',
           },
+          {
+            key: "Vary",
+            value: "Accept",
+          },
         ],
       },
     ];
+  },
+  async rewrites() {
+    return {
+      beforeFiles: [
+        {
+          source: "/",
+          has: [
+            {
+              type: "header",
+              key: "accept",
+              value: ".*text/markdown.*",
+            },
+          ],
+          destination: "/md",
+        },
+      ],
+    };
   },
   ...(process.env.NODE_ENV === "development"
     ? {

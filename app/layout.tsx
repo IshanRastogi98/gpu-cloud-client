@@ -54,11 +54,12 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
+      { url: "/favicon.ico", sizes: "32x32 48x48", type: "image/x-icon" },
       { url: "/icon", sizes: "192x192", type: "image/png" },
       { url: "/icon.svg", type: "image/svg+xml" },
     ],
     apple: [{ url: "/apple-icon", sizes: "180x180", type: "image/png" }],
-    shortcut: ["/icon"],
+    shortcut: ["/favicon.ico"],
   },
   openGraph: {
     type: "website",
