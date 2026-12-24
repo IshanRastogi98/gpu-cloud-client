@@ -117,6 +117,7 @@ export function NewsletterForm() {
           aria-label="Email address"
           placeholder="you@example.com"
           required
+          suppressHydrationWarning
           value={email}
           onChange={(e) => {
             setEmail(e.target.value);
@@ -126,6 +127,7 @@ export function NewsletterForm() {
         />
         <button
           type="submit"
+          suppressHydrationWarning
           className="min-h-10 shrink-0 cursor-pointer bg-[#111318] px-4.5 text-xs font-bold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#343943]"
         >
           Subscribe

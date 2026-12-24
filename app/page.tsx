@@ -1,20 +1,21 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { auth } from "@/app/api/auth/[...nextauth]/route";
 import {
   JobLifecycleRail,
   NewsletterForm,
 } from "@/components/landing/LandingInteractive";
+import { PublicNavbar } from "@/components/marketing/PublicNavbar";
 import { JsonLd } from "@/components/seo/JsonLd";
+import {
+  DEFAULT_MAX_INPUT_MB,
+  DEFAULT_MAX_OUTPUT_MB,
+  getCpuDiscountPct,
+} from "@/lib/job-catalog";
 
 const appUrl =
   process.env.NEXT_PUBLIC_APP_URL ?? "https://gpu-cloud-pi.vercel.app";
 
-export default async function HomePage() {
-  const session = await auth();
-  if (session?.user) {
-    redirect("/instances");
-  }
+export default function HomePage() {
+  const cpuDiscountPct = getCpuDiscountPct();
 
   return (
     <div className="min-h-screen bg-[#09090b] text-zinc-50">
@@ -52,57 +53,7 @@ export default async function HomePage() {
           ],
         }}
       />
-      {/* Sticky top nav */}
-      <header className="sticky top-2 z-20 mx-auto flex h-14 w-[min(1160px,calc(100%-28px))] items-center justify-between rounded-[15px] border border-white/10 bg-[#111114]/75 px-3.5 backdrop-blur-lg md:h-15 md:w-[min(1160px,calc(100%-40px))]">
-        <Link
-          href="#top"
-          className="flex items-center gap-2.5 font-bold tracking-[-0.03em] text-zinc-50"
-        >
-          <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-zinc-50 text-sm font-black text-zinc-950">
-            G
-          </span>
-          <span>GPUCloud</span>
-        </Link>
-
-        <nav
-          aria-label="Main navigation"
-          className="hidden items-center gap-6 text-sm text-[#c4c4ca] md:flex"
-        >
-          <Link href="/workloads" className="transition-colors hover:text-white">
-            Workloads
-          </Link>
-          <Link href="/pricing" className="transition-colors hover:text-white">
-            Pricing
-          </Link>
-          <Link
-            href="/guides/what-is-gpu-cloud"
-            className="transition-colors hover:text-white"
-          >
-            Guide
-          </Link>
-          <Link href="/security" className="transition-colors hover:text-white">
-            Security
-          </Link>
-          <Link href="/faq" className="transition-colors hover:text-white">
-            FAQ
-          </Link>
-        </nav>
-
-        <div className="flex items-center gap-2.5">
-          <Link
-            href="/auth/login"
-            className="hidden items-center justify-center rounded-[10px] border border-zinc-800 px-4 py-2 text-sm font-semibold text-zinc-100 transition hover:-translate-y-0.5 hover:border-zinc-500 sm:inline-flex"
-          >
-            Sign in
-          </Link>
-          <Link
-            href="/auth/register"
-            className="inline-flex items-center justify-center rounded-[10px] border border-white bg-white px-4 py-2 text-sm font-semibold text-zinc-950 shadow-[0_8px_28px_rgba(255,255,255,0.07)] transition hover:-translate-y-0.5 hover:bg-zinc-200"
-          >
-            Get started&nbsp; ↗
-          </Link>
-        </div>
-      </header>
+      <PublicNavbar home />
 
       <main id="top">
         {/* Hero */}
@@ -114,8 +65,7 @@ export default async function HomePage() {
             </div>
 
             <h1 className="my-5.5 text-[46px] font-bold leading-[1.02] tracking-[-0.065em] md:text-[clamp(44px,6.4vw,76px)]">
-              On-demand GPU compute.{" "}
-              <br />
+              On-demand GPU compute. <br />
               On your terms.
             </h1>
 
@@ -261,8 +211,7 @@ export default async function HomePage() {
               A focused compute workspace
             </div>
             <h2 className="my-2.5 text-[clamp(30px,4vw,44px)] font-bold leading-[1.1] tracking-tighter">
-              From upload to output,{" "}
-              <br />
+              From upload to output, <br />
               with a clear path.
             </h2>
             <p className="max-w-150 text-zinc-400">
@@ -474,12 +423,12 @@ export default async function HomePage() {
             <div className="mt-7 grid grid-cols-1 gap-3.5 md:grid-cols-3">
               <article className="rounded-[18px] border border-zinc-800 bg-linear-to-br from-white/3 to-white/1 p-5">
                 <h3 className="text-sm font-semibold text-zinc-50">
-                  Supported GPU Tiers
+                  Live Compute Nodes
                 </h3>
                 <p className="mt-2 text-sm text-zinc-400">
-                  Catalog spans RTX 2050, RTX 2060, RTX 3060, RTX 3090, RTX
-                  4060, RTX 4090, A100, and H100 nodes alongside CPU-only batch
-                  workers.
+                  Interactive JupyterLab sessions launch on available online
+                  GPU hosts reported live in your dashboard, alongside sandboxed
+                  batch workers for video and 3D jobs.
                 </p>
               </article>
               <article className="rounded-[18px] border border-zinc-800 bg-linear-to-br from-white/3 to-white/1 p-5">
@@ -489,7 +438,8 @@ export default async function HomePage() {
                 <p className="mt-2 text-sm text-zinc-400">
                   Top up via Razorpay (₹50–₹1,00,000) and pay only for active
                   compute time at ₹25/hr standard rate. Queue waiting time is
-                  never billed, and CPU-mode jobs receive a 35% discount.
+                  never billed, and CPU-mode jobs receive a {cpuDiscountPct}%
+                  discount.
                 </p>
               </article>
               <article className="rounded-[18px] border border-zinc-800 bg-linear-to-br from-white/3 to-white/1 p-5">
@@ -497,9 +447,10 @@ export default async function HomePage() {
                   Storage &amp; Cleanup
                 </h3>
                 <p className="mt-2 text-sm text-zinc-400">
-                  Default single-file limits are 50 MiB for batch job inputs and
-                  outputs, plus 5 MiB workspace storage. Inputs are purged
-                  automatically once a job finishes, fails, or is cancelled.
+                  Default single-file limits are {DEFAULT_MAX_INPUT_MB} MiB for
+                  batch job inputs and {DEFAULT_MAX_OUTPUT_MB} MiB for outputs,
+                  plus 5 MiB workspace storage. Inputs are purged automatically
+                  once a job finishes, fails, or is cancelled.
                 </p>
               </article>
             </div>
@@ -514,8 +465,7 @@ export default async function HomePage() {
                 GPUCloud notes
               </div>
               <h2 className="my-3 text-[clamp(30px,3.6vw,44px)] font-bold leading-[1.02] tracking-[-0.055em]">
-                Good compute.{" "}
-                <br />
+                Good compute. <br />
                 Clear updates.
               </h2>
               <p className="max-w-105 text-[#62666e]">
@@ -644,6 +594,18 @@ export default async function HomePage() {
                 className="my-2 block text-[13px] text-[#6d727a] transition-colors hover:text-[#111318]"
               >
                 What Is a GPU Cloud?
+              </Link>
+              <Link
+                href="/guides/ffmpeg-video-encoding"
+                className="my-2 block text-[13px] text-[#6d727a] transition-colors hover:text-[#111318]"
+              >
+                FFmpeg Encoding Guide
+              </Link>
+              <Link
+                href="/guides/blender-3d-rendering"
+                className="my-2 block text-[13px] text-[#6d727a] transition-colors hover:text-[#111318]"
+              >
+                Blender Rendering Guide
               </Link>
               <Link
                 href="/security"
