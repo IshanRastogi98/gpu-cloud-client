@@ -68,6 +68,8 @@ import { metadata as rootMetadata } from "@/app/layout";
 import { metadata as workloadsMetadata } from "@/app/workloads/page";
 import { metadata as pricingMetadata } from "@/app/pricing/page";
 import { metadata as guideMetadata } from "@/app/guides/what-is-gpu-cloud/page";
+import { metadata as ffmpegGuideMetadata } from "@/app/guides/ffmpeg-video-encoding/page";
+import { metadata as blenderGuideMetadata } from "@/app/guides/blender-3d-rendering/page";
 import { metadata as securityMetadata } from "@/app/security/page";
 import { metadata as faqMetadata } from "@/app/faq/page";
 import { metadata as privacyMetadata } from "@/app/privacy/page";
@@ -180,16 +182,18 @@ describe("Unstaged changes — Favicons, Manifest, Middleware & SEO", () => {
     }
   });
 
-  it("sitemap.ts includes all 8 public routes and excludes private routes", () => {
+  it("sitemap.ts includes all 10 public routes and excludes private routes", () => {
     const entries = sitemap();
     const urls = entries.map((e) => e.url);
 
-    expect(urls).toHaveLength(8);
+    expect(urls).toHaveLength(10);
     const expectedPaths = [
       "",
       "/workloads",
       "/pricing",
       "/guides/what-is-gpu-cloud",
+      "/guides/ffmpeg-video-encoding",
+      "/guides/blender-3d-rendering",
       "/security",
       "/faq",
       "/privacy",
@@ -272,6 +276,8 @@ describe("Unstaged changes — Favicons, Manifest, Middleware & SEO", () => {
       { meta: workloadsMetadata, canonical: "/workloads", file: "app/workloads/page.tsx", schema: "BreadcrumbList" },
       { meta: pricingMetadata, canonical: "/pricing", file: "app/pricing/page.tsx", schema: "BreadcrumbList" },
       { meta: guideMetadata, canonical: "/guides/what-is-gpu-cloud", file: "app/guides/what-is-gpu-cloud/page.tsx", schema: "TechArticle" },
+      { meta: ffmpegGuideMetadata, canonical: "/guides/ffmpeg-video-encoding", file: "app/guides/ffmpeg-video-encoding/page.tsx", schema: "TechArticle" },
+      { meta: blenderGuideMetadata, canonical: "/guides/blender-3d-rendering", file: "app/guides/blender-3d-rendering/page.tsx", schema: "TechArticle" },
       { meta: securityMetadata, canonical: "/security", file: "app/security/page.tsx", schema: "BreadcrumbList" },
       { meta: faqMetadata, canonical: "/faq", file: "app/faq/page.tsx", schema: "FAQPage" },
       { meta: privacyMetadata, canonical: "/privacy", file: "app/privacy/page.tsx", schema: "BreadcrumbList" },

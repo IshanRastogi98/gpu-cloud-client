@@ -129,13 +129,15 @@ describe("E2E HTTP — All unstaged changes against production Next.js server", 
     { path: "/workloads", canonicalSuffix: "/workloads", schemaTypes: ["BreadcrumbList"] },
     { path: "/pricing", canonicalSuffix: "/pricing", schemaTypes: ["BreadcrumbList"] },
     { path: "/guides/what-is-gpu-cloud", canonicalSuffix: "/guides/what-is-gpu-cloud", schemaTypes: ["TechArticle", "BreadcrumbList"] },
+    { path: "/guides/ffmpeg-video-encoding", canonicalSuffix: "/guides/ffmpeg-video-encoding", schemaTypes: ["TechArticle", "BreadcrumbList"] },
+    { path: "/guides/blender-3d-rendering", canonicalSuffix: "/guides/blender-3d-rendering", schemaTypes: ["TechArticle", "BreadcrumbList"] },
     { path: "/security", canonicalSuffix: "/security", schemaTypes: ["BreadcrumbList"] },
     { path: "/faq", canonicalSuffix: "/faq", schemaTypes: ["FAQPage", "BreadcrumbList"] },
     { path: "/privacy", canonicalSuffix: "/privacy", schemaTypes: ["BreadcrumbList"] },
     { path: "/terms", canonicalSuffix: "/terms", schemaTypes: ["BreadcrumbList"] },
   ] as const;
 
-  it("serves all 8 public routes with 200, unique titles, canonical links, OpenGraph, and valid JSON-LD", async () => {
+  it("serves all 10 public routes with 200, unique titles, canonical links, OpenGraph, and valid JSON-LD", async () => {
     const seenTitles = new Set<string>();
 
     for (const page of PUBLIC_PAGES) {
@@ -208,7 +210,7 @@ describe("E2E HTTP — All unstaged changes against production Next.js server", 
     expect(homeHtml).toContain("JupyterLab");
     expect(homeHtml).toContain("FFmpeg");
     expect(homeHtml).toContain("Blender");
-    expect(homeHtml).toContain("RTX 4090");
+    expect(homeHtml).toContain("Live Compute Nodes");
     for (const href of [
       "/workloads",
       "/pricing",
@@ -245,14 +247,14 @@ describe("E2E HTTP — All unstaged changes against production Next.js server", 
     const faqJsonLd = extractJsonLdBlocks(faqHtml).find((b) => b["@type"] === "FAQPage");
     expect(faqJsonLd).toBeDefined();
     expect(Array.isArray(faqJsonLd?.mainEntity)).toBe(true);
-    expect((faqJsonLd?.mainEntity as unknown[]).length).toBe(5);
+    expect((faqJsonLd?.mainEntity as unknown[]).length).toBe(10);
 
     const privacyHtml = await (await fetch(`${baseUrl}/privacy`)).text();
-    expect(privacyHtml).toContain("Primary navigation");
+    expect(privacyHtml).toContain("Main navigation");
     expect(privacyHtml).toContain("Privacy Policy");
 
     const termsHtml = await (await fetch(`${baseUrl}/terms`)).text();
-    expect(termsHtml).toContain("Primary navigation");
+    expect(termsHtml).toContain("Main navigation");
     expect(termsHtml).toContain("Terms of Service");
   });
 
@@ -318,6 +320,8 @@ describe("E2E HTTP — All unstaged changes against production Next.js server", 
       "/workloads",
       "/pricing",
       "/guides/what-is-gpu-cloud",
+      "/guides/ffmpeg-video-encoding",
+      "/guides/blender-3d-rendering",
       "/security",
       "/faq",
       "/privacy",
@@ -370,7 +374,7 @@ describe("E2E HTTP — All unstaged changes against production Next.js server", 
   });
 
   it("keeps protected routes redirecting to login and protected APIs returning 401", async () => {
-    for (const privRoute of ["/instances", "/jobs", "/billing", "/storage"]) {
+    for (const privRoute of ["/instances", "/jobs", "/billing", "/storage", "/workspace-guides"]) {
       const res = await fetch(`${baseUrl}${privRoute}`, { redirect: "manual" });
       expect(
         res.status === 307 || res.status === 302,
